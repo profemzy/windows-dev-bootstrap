@@ -36,6 +36,16 @@ function Test-DistroInstalled {
     return (@(Get-WslDistro | Where-Object { $_.Name -eq $distro }).Count -gt 0)
 }
 
+function Test-OtherWslVersion {
+    # True when the distribution runs on the WSL version that was not chosen.
+    return (@(Get-WslDistro | Where-Object { $_.Name -eq $distro -and $_.Version -ne $wslVersion }).Count -gt 0)
+}
+
+function Get-ConvertHint {
+    # Converting takes a while and needs free disk space, so it is left to the user.
+    return "$distro is installed, but not as WSL $wslVersion. To convert it, back it up and run: wsl --set-version $distro $wslVersion"
+}
+
 function Enable-Wsl {
     $feature = Get-WindowsOptionalFeature -Online -FeatureName $wslFeature
     if ($null -eq $feature) { throw "This edition of Windows does not offer the '$wslFeature' feature." }
@@ -56,7 +66,6 @@ function Enable-Wsl {
         return (New-ItemResult 'installed' 'Restart Windows, then run this again to install the Linux distribution.')
     }
     if (-not (Test-WslPackageInstalled)) { throw 'The WSL package was installed but cannot be found. Restart Windows, then run this again.' }
-    [void](Invoke-Native -FilePath 'wsl.exe' -ArgumentList @('--set-default-version', "$wslVersion") -AllowedExitCodes 0)
 }
 
 function Install-Distro {
@@ -65,12 +74,14 @@ function Install-Distro {
         if (-not $Context.IsAdmin) { return (New-ItemResult 'needs-admin' 'WSL is not enabled yet, and enabling it needs administrator rights.') }
         return (New-ItemResult 'failed' 'WSL is not ready, so the distribution cannot be installed.')
     }
-    $arguments = @('--install', '--distribution', $distro, '--no-launch')
-    if ($wslVersion -eq 1) { $arguments += @('--version', '1') }
-    $install = Invoke-Native -FilePath 'wsl.exe' -ArgumentList $arguments
+    # Set here and not when WSL is enabled, because WSL may have been on this PC already, with 1 as its default.
+    # Some distributions refuse '--install --version'.
+    [void](Invoke-Native -FilePath 'wsl.exe' -ArgumentList @('--set-default-version', "$wslVersion") -AllowedExitCodes 0)
+    $install = Invoke-Native -FilePath 'wsl.exe' -ArgumentList @('--install', '--distribution', $distro, '--no-launch')
     if ($install.ExitCode -ne 0) {
         throw "Could not install '$distro' (code $($install.ExitCode)). 'wsl --list --online' shows the available names. WSL 2 also needs virtualization enabled in the PC's firmware."
     }
+    if (Test-OtherWslVersion) { return (New-ItemResult 'failed' (Get-ConvertHint)) }
     return (New-ItemResult 'installed' "Run 'wsl --distribution $distro' once to create your Linux user.")
 }
 
@@ -131,7 +142,10 @@ foreach ($item in $Context.Items) {
             }
         }
         'wsl-distro' {
-            Invoke-CatalogItem -Context $Context -Item $item -Test { Test-DistroInstalled } -Install { Install-Distro } -Update {
+            Invoke-CatalogItem -Context $Context -Item $item -Test {
+                if ($Context.Mode -ne 'audit' -and (Test-OtherWslVersion)) { return (New-ItemResult 'skipped' (Get-ConvertHint)) }
+                Test-DistroInstalled
+            } -Install { Install-Distro } -Update {
                 New-ItemResult 'already-present' "Update packages inside $distro with its own package manager."
             }
         }

@@ -550,7 +550,10 @@ function Get-WslDistro {
         $name = [string]$key.GetValue('DistributionName')
         # State 1 is installed; others are being installed or removed.
         if (-not $name -or $key.GetValue('State', 1) -ne 1) { continue }
-        [PSCustomObject]@{ Name = $name; Version = $key.GetValue('Version'); IsDefault = ($key.PSChildName -eq $default) }
+        # The 'Version' value is the format of the file system. This flag is what makes it WSL 2.
+        $version = 1
+        if ([int]$key.GetValue('Flags', 0) -band 8) { $version = 2 }
+        [PSCustomObject]@{ Name = $name; Version = $version; IsDefault = ($key.PSChildName -eq $default) }
     }
 }
 
