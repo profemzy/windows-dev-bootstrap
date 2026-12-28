@@ -366,6 +366,19 @@ function Install-WinGetPackage {
     return $false
 }
 
+function Write-GuiEvent {
+    param(
+        [Parameter(Mandatory = $true)][string]$Type,
+        [Parameter(Mandatory = $true)][hashtable]$Payload
+    )
+
+    if ($env:WINDEV_GUI_MODE -eq '1') {
+        $json = ($Payload | ConvertTo-Json -Compress -Depth 6)
+        [Console]::Out.WriteLine("@@WINDEV_${Type}@@$json")
+        [Console]::Out.Flush()
+    }
+}
+
 function Confirm-Action {
     param(
         [Parameter(Mandatory = $true)][string]$Prompt,
@@ -375,6 +388,18 @@ function Confirm-Action {
 
     if ($NonInteractive) {
         return $DefaultYes
+    }
+
+    if ($env:WINDEV_GUI_MODE -eq '1') {
+        Write-GuiEvent -Type 'PROMPT' -Payload @{
+            prompt     = $Prompt
+            defaultYes = $DefaultYes
+        }
+        $response = [Console]::In.ReadLine()
+        if ([string]::IsNullOrWhiteSpace($response)) {
+            return $DefaultYes
+        }
+        return ($response.Trim().ToLowerInvariant() -in @('y', 'yes', 'true', '1'))
     }
 
     $hint = if ($DefaultYes) { '[Y/n]' } else { '[y/N]' }
@@ -406,20 +431,25 @@ function Invoke-Step {
     if ($ProfileComponents -notcontains $ComponentId) {
         Write-LogInfo "Not included in selected profile. Skipping."
         [void]$SkippedTracker.Add("$Name (profile)")
+        Write-GuiEvent -Type 'STEP_SKIP' -Payload @{ id = $ComponentId; name = $Name; reason = 'profile' }
         return $true
     }
 
     if ($SkipList -contains $ComponentId) {
         Write-LogWarn "Skipped by user (-Skip $ComponentId)."
         [void]$SkippedTracker.Add("$Name (skipped)")
+        Write-GuiEvent -Type 'STEP_SKIP' -Payload @{ id = $ComponentId; name = $Name; reason = 'skipped' }
         return $true
     }
 
     if (-not (Test-Path -LiteralPath $ScriptPath)) {
         Write-LogError "Script not found: $ScriptPath"
         [void]$FailedTracker.Add($Name)
+        Write-GuiEvent -Type 'STEP_FAIL' -Payload @{ id = $ComponentId; name = $Name; error = "Script not found: $ScriptPath" }
         return $false
     }
+
+    Write-GuiEvent -Type 'STEP_START' -Payload @{ id = $ComponentId; name = $Name; step = $StepNumber; dryRun = [bool]$DryRun }
 
     $params = @{}
     foreach ($key in $ExtraParams.Keys) {
@@ -439,10 +469,13 @@ function Invoke-Step {
         } else {
             [void]$InstalledTracker.Add($Name)
         }
+        Write-GuiEvent -Type 'STEP_DONE' -Payload @{ id = $ComponentId; name = $Name; dryRun = [bool]$DryRun }
         return $true
     } catch {
-        Write-LogError "Step '$Name' failed: $($_.Exception.Message)"
+        $errMsg = $_.Exception.Message
+        Write-LogError "Step '$Name' failed: $errMsg"
         [void]$FailedTracker.Add($Name)
+        Write-GuiEvent -Type 'STEP_FAIL' -Payload @{ id = $ComponentId; name = $Name; error = $errMsg }
         return $false
     }
 }

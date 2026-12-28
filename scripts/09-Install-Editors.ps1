@@ -49,7 +49,8 @@ if ($DryRun) {
     } else {
         try {
             $raw = [System.IO.File]::ReadAllText($zedSettings)
-            $cleaned = [regex]::Replace($raw, '(?m)^\s*//.*$', '')
+            $cleaned = [regex]::Replace($raw, '/\*[\s\S]*?\*/', '')
+            $cleaned = [regex]::Replace($cleaned, '(?m)^\s*//.*$', '')
             $cleaned = [regex]::Replace($cleaned, ',(\s*[}\]])', '$1')
             $data = if ([string]::IsNullOrWhiteSpace($cleaned)) { [PSCustomObject]@{} } else { $cleaned | ConvertFrom-Json }
 
@@ -62,6 +63,10 @@ if ($DryRun) {
                 $data | Add-Member -MemberType NoteProperty -Name 'terminal' -Value ([PSCustomObject]@{})
                 $changed = $true
             }
+            if (-not ($data.terminal.PSObject.Properties.Name -contains 'font_family')) {
+                $data.terminal | Add-Member -MemberType NoteProperty -Name 'font_family' -Value 'JetBrainsMono Nerd Font'
+                $changed = $true
+            }
             if (-not ($data.terminal.PSObject.Properties.Name -contains 'shell')) {
                 $data.terminal | Add-Member -MemberType NoteProperty -Name 'shell' -Value ([PSCustomObject]@{ program = 'pwsh' })
                 $changed = $true
@@ -72,7 +77,7 @@ if ($DryRun) {
                 [System.IO.File]::WriteAllText($zedSettings, ($data | ConvertTo-Json -Depth 10), $utf8NoBom)
                 Write-LogSuccess "Merged default font and terminal shell into $zedSettings (existing keys preserved)."
             } else {
-                Write-LogInfo "Existing $zedSettings already contains buffer_font_family and terminal.shell; preserving."
+                Write-LogInfo "Existing $zedSettings already contains buffer_font_family, terminal.font_family, and terminal.shell; preserving."
             }
         } catch {
             Write-LogWarn "Could not parse existing $zedSettings cleanly; leaving untouched to preserve custom JSONC."

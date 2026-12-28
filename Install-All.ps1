@@ -27,6 +27,16 @@ param(
     [ValidateSet(1, 2)]
     [int]$WslVersion = 2,
 
+    [string]$DistroName = 'Ubuntu-26.04',
+
+    [string]$NodeVersion = 'lts',
+
+    [string]$PythonVersion = '3.12',
+
+    [switch]$SkipVcBuildTools,
+
+    [string[]]$Components = @(),
+
     [string[]]$Skip = @(),
 
     [switch]$DryRun,
@@ -68,9 +78,14 @@ and a dedicated ReFS Dev Drive (configurable via -DevDrive).
 
 OPTIONS:
   -Profile <name>       minimal | dev | devops | sre (alias for devops) | full (default: full)
+  -Components <ids>     Explicit list of component IDs to run (overrides -Profile selection)
   -DevDrive <letter>    Target Dev Drive letter (default: D)
   -BundlePath <path>    Path to agent-migration-bundle.tar.gz or extracted directory
   -WslVersion <1|2>     WSL mode: 2 (default, full Linux kernel + systemd) or 1 (legacy syscall translation)
+  -DistroName <name>    WSL distribution name (default: Ubuntu-26.04)
+  -NodeVersion <ver>    Node.js version for mise (default: lts)
+  -PythonVersion <ver>  Python version for uv (default: 3.12)
+  -SkipVcBuildTools     Skip installing Visual Studio 2022 C++ Build Tools
   -Skip <id[,id...]>    Skip one or more component IDs (comma-separated or array)
   -DryRun               Preview actions without modifying the machine
   -NonInteractive       Skip confirmation prompts and use safe defaults
@@ -83,7 +98,7 @@ PROFILES:
   devops (alias: sre)   minimal + git-clis, devops, sre, ai-agents, wsl-docker-cli, agents-migrate
   full (default)        All 12 components
 
-COMPONENT IDS (for -Skip):
+COMPONENT IDS (for -Components / -Skip):
   devdrive              01-Setup-DevDrive.ps1           Trust ReFS Dev Drive, dirs, cache env vars
   windows               02-Configure-Windows.ps1        Dev Mode, LongPaths, Terminal, pwsh 7, Git, Nerd Font
   shelltools            03-Install-ShellTools.ps1       starship, zoxide, fzf, rg, fd, bat, eza, delta, jq, yq, btop, direnv, fastfetch
@@ -101,6 +116,7 @@ EXAMPLES:
   .\Install-All.ps1 -DryRun
   .\Install-All.ps1 -Profile dev -NonInteractive
   .\Install-All.ps1 -Profile sre -Skip wsl-docker-cli
+  .\Install-All.ps1 -Components devdrive,windows,shelltools,shells
   .\Install-All.ps1 -Profile full -BundlePath D:\Tools\agent-migration-bundle.tar.gz
 '@
     Write-Host $usageText
@@ -115,21 +131,32 @@ if ($Help) {
 $NormalizedProfile = if ($Profile -eq 'sre') { 'devops' } else { $Profile }
 $ProfileDisplay    = if ($Profile -eq 'sre') { 'sre (devops)' } else { $Profile }
 
-# Normalize comma-separated -Skip entries
-$NormalizedSkip = @()
-foreach ($entry in $Skip) {
-    foreach ($part in ($entry -split ',')) {
-        $trimmed = $part.Trim().ToLowerInvariant()
-        if (-not [string]::IsNullOrWhiteSpace($trimmed)) {
-            if ($AvailableComponents -notcontains $trimmed) {
-                Write-LogError "Unknown component ID in -Skip: '$trimmed'"
-                Write-Host "Valid component IDs: $($AvailableComponents -join ', ')"
-                exit 1
+function Resolve-ComponentList {
+    param(
+        [string[]]$RawList,
+        [string]$ParamName
+    )
+    $resolved = @()
+    foreach ($entry in $RawList) {
+        foreach ($part in ($entry -split ',')) {
+            $trimmed = $part.Trim().ToLowerInvariant()
+            if (-not [string]::IsNullOrWhiteSpace($trimmed)) {
+                if ($AvailableComponents -notcontains $trimmed) {
+                    Write-LogError "Unknown component ID in -${ParamName}: '$trimmed'"
+                    Write-Host "Valid component IDs: $($AvailableComponents -join ', ')"
+                    exit 1
+                }
+                if ($resolved -notcontains $trimmed) {
+                    $resolved += $trimmed
+                }
             }
-            $NormalizedSkip += $trimmed
         }
     }
+    return $resolved
 }
+
+$NormalizedSkip       = @(Resolve-ComponentList -RawList $Skip -ParamName 'Skip')
+$NormalizedComponents = @(Resolve-ComponentList -RawList $Components -ParamName 'Components')
 
 $DevDriveLetter = Normalize-DriveLetter -Drive $DevDrive
 
@@ -140,7 +167,12 @@ $ProfileMap = @{
     'full'    = $AvailableComponents
 }
 
-$SelectedComponents = $ProfileMap[$NormalizedProfile]
+if ($NormalizedComponents.Count -gt 0) {
+    $SelectedComponents = $NormalizedComponents
+    $ProfileDisplay     = "custom ($($NormalizedComponents.Count) selected)"
+} else {
+    $SelectedComponents = $ProfileMap[$NormalizedProfile]
+}
 
 Write-Host "========================================================================" -ForegroundColor Cyan
 if ($DryRun) {
@@ -153,12 +185,12 @@ Write-Host "====================================================================
 Write-Host " Architecture: Native Windows First (No Docker Desktop)"
 Write-Host " Profile:      $ProfileDisplay"
 Write-Host " Dev Drive:    ${DevDriveLetter}:\"
-Write-Host " WSL Mode:     WSL $WslVersion $(if ($WslVersion -eq 2) { '(Ubuntu-26.04 for Bash/ansible/rsync)' } else { '(legacy WSL 1)' })"
+Write-Host " WSL Mode:     WSL $WslVersion $(if ($WslVersion -eq 2) { "($DistroName for Bash/ansible/rsync)" } else { "($DistroName, legacy WSL 1)" })"
 Write-Host " Admin Mode:   $(Test-IsAdmin)"
 if (-not [string]::IsNullOrWhiteSpace($BundlePath)) {
     Write-Host " Bundle:       $BundlePath"
 } else {
-    Write-Host " Bundle:       (auto-discover or wire existing %USERPROFILE%\AGENTS.md)"
+    Write-Host " Bundle:       (wire existing %USERPROFILE%\AGENTS.md & skills)"
 }
 if ($NormalizedSkip.Count -gt 0) {
     Write-Host " Skipping:     $($NormalizedSkip -join ', ')"
@@ -168,7 +200,7 @@ Write-Host "====================================================================
 if (-not $DryRun) {
     Assert-WindowsOS
     if (-not (Test-IsAdmin)) {
-        Write-LogWarn "Not running as Administrator. Dev Drive trust, Developer Mode, LongPaths, and WSL 1 enablement require an elevated terminal."
+        Write-LogWarn "Not running as Administrator. Dev Drive trust, Developer Mode, LongPaths, and WSL $WslVersion enablement require an elevated terminal."
         if (-not (Confirm-Action -Prompt "Continue without Administrator privileges?" -DefaultYes $false -NonInteractive:$NonInteractive)) {
             Write-LogInfo "Aborted. Re-run from an elevated PowerShell 7 / Windows Terminal window."
             exit 1
@@ -180,18 +212,27 @@ $Installed = New-Object System.Collections.ArrayList
 $Skipped   = New-Object System.Collections.ArrayList
 $Failed    = New-Object System.Collections.ArrayList
 
+$runtimeParams = @{
+    DevDrive      = $DevDriveLetter
+    NodeVersion   = $NodeVersion
+    PythonVersion = $PythonVersion
+}
+if ($SkipVcBuildTools) {
+    $runtimeParams['SkipVcBuildTools'] = $true
+}
+
 $Steps = @(
     @{ Num = '01/12'; Name = 'Dev Drive & Build Caches';           Id = 'devdrive';       Script = 'scripts\01-Setup-DevDrive.ps1';          Params = @{ DevDrive = $DevDriveLetter } },
     @{ Num = '02/12'; Name = 'Windows 11 Workstation Core';        Id = 'windows';        Script = 'scripts\02-Configure-Windows.ps1';       Params = @{} },
     @{ Num = '03/12'; Name = 'Modern Shell & CLI Tools';           Id = 'shelltools';     Script = 'scripts\03-Install-ShellTools.ps1';      Params = @{} },
     @{ Num = '04/12'; Name = 'PowerShell 7 & Git Bash Config';     Id = 'shells';         Script = 'scripts\04-Configure-Shells.ps1';        Params = @{ DevDrive = $DevDriveLetter } },
-    @{ Num = '05/12'; Name = 'Language Runtimes (5 Toolchains)';   Id = 'runtimes';       Script = 'scripts\05-Install-Runtimes.ps1';        Params = @{ DevDrive = $DevDriveLetter } },
+    @{ Num = '05/12'; Name = 'Language Runtimes (5 Toolchains)';   Id = 'runtimes';       Script = 'scripts\05-Install-Runtimes.ps1';        Params = $runtimeParams },
     @{ Num = '06/12'; Name = 'Git Platform CLIs & Lazygit';        Id = 'git-clis';       Script = 'scripts\06-Install-GitClis.ps1';         Params = @{} },
     @{ Num = '07/12'; Name = 'DevOps, Kubernetes & Cloud CLIs';    Id = 'devops';         Script = 'scripts\07-Install-DevOpsTools.ps1';     Params = @{ DevDrive = $DevDriveLetter } },
     @{ Num = '08/12'; Name = 'Native Windows SRE Diagnostics';     Id = 'sre';            Script = 'scripts\08-Install-SreTools.ps1';        Params = @{ DevDrive = $DevDriveLetter } },
     @{ Num = '09/12'; Name = 'Native Editor (Zed)';                Id = 'editors';        Script = 'scripts\09-Install-Editors.ps1';         Params = @{} },
     @{ Num = '10/12'; Name = 'Native AI Coding Agents';            Id = 'ai-agents';      Script = 'scripts\10-Install-AiAgents.ps1';        Params = @{} },
-    @{ Num = '11/12'; Name = 'Docker CLI (Remote) & WSL 2';        Id = 'wsl-docker-cli'; Script = 'scripts\11-Setup-DockerCli-WSL.ps1';     Params = @{ WslVersion = $WslVersion } },
+    @{ Num = '11/12'; Name = 'Docker CLI (Remote) & WSL 2';        Id = 'wsl-docker-cli'; Script = 'scripts\11-Setup-DockerCli-WSL.ps1';     Params = @{ WslVersion = $WslVersion; DistroName = $DistroName } },
     @{ Num = '12/12'; Name = 'Shared Agents & Skills Wiring';      Id = 'agents-migrate'; Script = 'scripts\12-Migrate-AgentsAndSkills.ps1'; Params = @{ BundlePath = $BundlePath } }
 )
 

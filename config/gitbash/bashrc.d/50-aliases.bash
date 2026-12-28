@@ -54,18 +54,26 @@ alias tf='terraform'
 command -v trip &>/dev/null && alias mtr='trip'
 command -v doggo &>/dev/null && alias dig='doggo'
 
-# Zero-virtualization Linux utilities via WSL 1 (ansible, rsync)
+# Linux & Bash utilities via WSL 2 (Ubuntu-26.04: ansible, rsync)
 if command -v wsl.exe &>/dev/null; then
-    alias ansible='wsl.exe -- ansible'
-    alias ansible-playbook='wsl.exe -- ansible-playbook'
-    alias ansible-galaxy='wsl.exe -- ansible-galaxy'
-    alias ansible-vault='wsl.exe -- ansible-vault'
-    alias rsync='wsl.exe -- rsync'
+    _windev_wsl_distro="${WINDEV_WSL_DISTRO:-Ubuntu-26.04}"
+    alias ansible="wsl.exe -d ${_windev_wsl_distro} -- ansible"
+    alias ansible-playbook="wsl.exe -d ${_windev_wsl_distro} -- ansible-playbook"
+    alias ansible-galaxy="wsl.exe -d ${_windev_wsl_distro} -- ansible-galaxy"
+    alias ansible-vault="wsl.exe -d ${_windev_wsl_distro} -- ansible-vault"
+    alias ansible-lint="wsl.exe -d ${_windev_wsl_distro} -- ansible-lint"
+    alias rsync="wsl.exe -d ${_windev_wsl_distro} -- rsync"
+    unset _windev_wsl_distro
 fi
 
-# Dev Drive quick navigation
-alias dev='cd /d/Projects'
-alias tools='cd /d/Tools'
+# Dev Drive quick navigation (honors DEV_DRIVE_ROOT, defaults to /d)
+_windev_drive_unix="/d"
+if [ -n "${DEV_DRIVE_ROOT:-}" ] && command -v cygpath &>/dev/null; then
+    _windev_drive_unix="$(cygpath -u "${DEV_DRIVE_ROOT}")"
+fi
+alias dev="cd '${_windev_drive_unix}/Projects'"
+alias tools="cd '${_windev_drive_unix}/Tools'"
+unset _windev_drive_unix
 
 # Safety & navigation
 alias ..='cd ..'

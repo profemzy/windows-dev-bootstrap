@@ -1,0 +1,50 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "WinDev Bootstrap",
+  "version": "1.0.0",
+  "identifier": "dev.profemzy.windevbootstrap",
+  "build": {
+    "beforeDevCommand": "pnpm stage:bootstrap && pnpm dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "pnpm stage:bootstrap && pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "WinDev Bootstrap",
+        "width": 1280,
+        "height": 840,
+        "minWidth": 960,
+        "minHeight": 660,
+        "center": true,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "resources": ["resources/bootstrap/**/*"],
+    "windows": {
+      "nsis": {
+        "displayLanguageSelector": false,
+        "installMode": "perMachine"
+      },
+      "wix": {
+        "language": "en-US"
+      }
+    }
+  }
+}
