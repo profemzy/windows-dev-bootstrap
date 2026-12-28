@@ -3,6 +3,7 @@ name = "windev-core"
 version = "2.0.0"
 description = "Everything in WinDev Bootstrap that does not need a window: runs, audits, files, terminals"
 edition = "2021"
+license = "MIT"
 publish = false
 
 [dependencies]

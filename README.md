@@ -118,3 +118,8 @@ The tool never writes to the last two, so put your own changes there.
 
 - [Setup guide](WINDOWS_SETUP_GUIDE.md): Dev Drive, WSL, containers, sign-in, troubleshooting and undoing changes
 - [Architecture](docs/ARCHITECTURE.md): the catalog, settings file and event formats, and how to add a tool
+
+## Licence
+
+[MIT](LICENSE). The tools it installs have their own licences, and some, such as Docker Desktop, need a paid
+subscription in larger companies.
