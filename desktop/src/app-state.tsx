@@ -1,6 +1,7 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isOtherUser, readAudit, type Audit } from './core/audit';
 import { loadCatalog, type Catalog } from './core/catalog';
+import type { Proposal } from './core/assistant/proposal';
 import type { RunOptions } from './core/command';
 import { DEFAULT_CONFIG, normalise, restoreSetup, type SetupConfig } from './core/config';
 import { LogStore } from './core/logs';
@@ -18,6 +19,23 @@ export interface Toast {
   tone: 'success' | 'warning' | 'danger' | 'info';
   title: string;
   detail?: string;
+}
+
+/** "Describe your work". Never saved: the text can be private, and only the setup it led to matters later. */
+export interface Assistant {
+  description: string;
+  /** The suggestions on screen, if any. */
+  open: {
+    suggested: Proposal;
+    /** With the user's own ticks and answers. */
+    current: Proposal;
+    /** Ids that the last change touched. */
+    changed: string[];
+    /** Names in a pasted answer that are not in the catalog. */
+    dropped: string[];
+  } | null;
+  /** The setup before and after the suggestions were used. */
+  undo: { before: SetupConfig; applied: SetupConfig } | null;
 }
 
 /** Saved between launches, and handed to the elevated app. */
@@ -39,6 +57,9 @@ export interface App {
   config: SetupConfig;
   setConfig: (update: (config: SetupConfig) => SetupConfig) => void;
   selection: Selection | null;
+
+  assistant: Assistant;
+  setAssistant: (change: Partial<Assistant>) => void;
 
   route: Route;
   go: (route: Route, step?: SetupStep) => void;
@@ -127,6 +148,7 @@ export function AppProvider({ backend, startup, source: firstSource, children }:
   }, [startup, launched]);
   const [restored] = useState(() => restoreDraft(startup.draft, catalog, startup.resumed, boot()));
   const [draft, setDraft] = useState(restored.draft);
+  const [assistant, setAssistantState] = useState<Assistant>({ description: '', open: null, undo: null });
   const [audit, setAudit] = useState<Audit | null>(null);
   const [auditing, setAuditing] = useState(false);
   const [auditError, setAuditError] = useState<string | null>(null);
@@ -240,6 +262,8 @@ export function AppProvider({ backend, startup, source: firstSource, children }:
       if (nextCatalog) {
         const { config: kept, dropped } = restoreSetup(config, nextCatalog);
         setDraft((d) => ({ ...d, config: kept }));
+        // The suggestions belong to the old list of tools.
+        setAssistantState((a) => ({ ...a, open: null, undo: null }));
         tellDropped(dropped);
       }
       setAudit(null);
@@ -249,6 +273,8 @@ export function AppProvider({ backend, startup, source: firstSource, children }:
     config,
     setConfig: (update) => setDraft((d) => ({ ...d, config: update(d.config) })),
     selection,
+    assistant,
+    setAssistant: (change) => setAssistantState((a) => ({ ...a, ...change })),
     route,
     go,
     step,

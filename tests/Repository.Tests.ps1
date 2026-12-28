@@ -38,6 +38,23 @@ Describe 'config/catalog.json' {
             @($selection.Items | ForEach-Object { $_.id }) | Should -Contain $item.id
         }
     }
+    It 'has well-formed aliases, each once per item' {
+        # Items may share an alias: "AKS" stands for azure-cli and kubelogin.
+        foreach ($entry in @($catalog.items) + @($catalog.profiles)) {
+            if (-not $entry.PSObject.Properties['aliases']) { continue }
+            $aliases = @($entry.aliases)
+            $aliases | Should -Not -BeNullOrEmpty -Because $entry.id
+            foreach ($alias in $aliases) {
+                $alias | Should -BeOfType [string] -Because $entry.id
+                $alias | Should -Match '^[a-z0-9.](?:[a-z0-9 .+#/&-]{0,38}[a-z0-9+#])?\??$' -Because $entry.id
+            }
+            $words = @($aliases | ForEach-Object { $_ -replace '\?$' })
+            @($words | Sort-Object -Unique).Count | Should -Be $words.Count -Because $entry.id
+            # These always match. The id of a role does not, because "full" is an everyday word.
+            $own = if ($entry.PSObject.Properties['components']) { @($entry.name) } else { @($entry.id, $entry.name) }
+            foreach ($word in $words) { $own | Should -Not -Contain $word -Because "$($entry.id) always matches its own name" }
+        }
+    }
     It 'is ASCII' { Read-TextFile (Join-Path $RepoRoot 'config/catalog.json') | Should -Not -Match '[^\x00-\x7F]' }
 }
 

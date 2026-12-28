@@ -17,6 +17,9 @@ It has three layers, joined by the contracts in this document:
   when a managed block or merge will do. Re-running is safe and changes nothing when nothing needs to change.
 - **Tell the truth.** An item is `installed` only when that was verified. Failures are reported per item and
   reach the exit code.
+- **A model never writes anything that runs.** This is permanent. The model picks from our list, the user decides, the
+  engine installs. No command, URL, package id, path or script from a model is run, or offered for copying. Its answer
+  can only change the draft selection, which the user reviews before pressing Install.
 - **A dry run changes nothing** and exits 0 on a healthy machine.
 
 ## Catalog schema (`config/catalog.json`)
@@ -41,6 +44,7 @@ It has three layers, joined by the contracts in this document:
       "kind": "tool",                   // tool | setting
       "name": "kubectl",
       "description": "Kubernetes command-line client.",
+      "aliases": ["k8s", "AKS"],        // optional: other words for it, see "Describe your work"
       "group": "Kubernetes",            // heading within the component
       "default": true,                  // selected when its component is selected
       "requiresAdmin": false,
@@ -192,6 +196,47 @@ Item `status` is `installed`, `updated`, `already-present`, `planned` (dry run),
 The app answers a prompt on stdin with `<promptId> y` or `<promptId> n`. Replies with another id are ignored.
 End of input answers **no**, never the default.
 
+## Describe your work (app)
+
+The box on the Role step turns a description into a proposal.
+Without it, the app works as before.
+The engine knows nothing about it.
+The code is in `desktop/src/core/assistant/`, and the reasons are in `docs/design/ai-assisted-setup.md`.
+
+| Function | Does |
+|---|---|
+| `matchWords` | Finds items and a role in the user's text. No model, no network |
+| `buildPrompt` | Writes the request to copy: fixed rules, roles, tool list, the user's text. Nothing about the PC |
+| `readProposal` | Checks an answer. Returns a proposal, or problems in plain words |
+| `applyProposal` | Changes the draft, through the same functions as the Tools step. If that fails, nothing changes |
+
+**Aliases** are optional on items and profiles, in lower or normal case, ASCII.
+
+- They match whole words, ignoring case, hyphens and a plural `s`.
+  The longest match wins.
+  The id and name of a tool, and the name of a role, always match, so do not repeat them.
+- Two items may share an alias when the word calls for both: "AKS" stands for `azure-cli` and `kubelogin`.
+- An alias that ends in `?` only suggests the item, unticked.
+  Use it where the word does not settle the choice.
+- A tool named after an everyday word (`act`, `just`, `go`) only counts where the text shows that the tool is meant.
+  Such words are listed in `EVERYDAY` in `words.ts`.
+
+**What an answer can do.**
+The format is in `prompt.ts`.
+These rules hold for every source of an answer:
+
+- It can set the role, tick or untick catalog items, and set the Node.js and Python versions if the user wrote them.
+  Every other field is ignored: drive, folders, WSL, distribution, Git identity and `bundlePath`.
+- Unknown ids are dropped, never guessed.
+  An item whose quote is not in the user's text starts unticked, and so do `tailscale`, `wireguard`, `cloudflared` and `rclone`, which open a network path or copy data out.
+- If two container engines are wanted, neither is chosen and the app asks.
+  All questions are written by us.
+- Its text is shown as plain text.
+  A reason with a link or something like a command is discarded.
+
+`desktop/src/core/assistant/score.test.ts` runs `tests/fixtures/assistant-cases.json` through `matchWords` and prints the result by group.
+Do not add aliases for single cases: the cases stand for people we have not met.
+
 ## Files the engine writes
 
 Under `%LOCALAPPDATA%\WinDevBootstrap\`: `runs\<yyyyMMdd-HHmmss>\report.json` and `run.log`, and
@@ -211,7 +256,8 @@ or as a declared fallback, always over HTTPS, and the log says so.
    no script change is needed, and the app picks it up from the catalog. Leave `default` as `false` unless almost
    everyone who selects the component wants it.
 3. To put it in a role without making it a default, add its id to that profile's `items`.
-4. Run the tests: `pwsh -Command "Invoke-Pester ./tests"`. They check the catalog too.
+4. Add `aliases` if people use other words for it.
+5. Run the tests: `pwsh -Command "Invoke-Pester ./tests"`. They check the catalog too.
 
 ## Clarifications
 
