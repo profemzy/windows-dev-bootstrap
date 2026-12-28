@@ -1,150 +1,185 @@
 <#
 .SYNOPSIS
-    Install lightweight native Docker CLI (no local VM) and enable WSL 2 (Ubuntu-26.04).
-
-.DESCRIPTION
-    Native Windows 11 Pro setup without Docker Desktop:
-      1. Installs native Docker CLI (Docker.DockerCLI via WinGet) so 'docker' and 'lazydocker'
-         connect directly to remote Linux / homelab Docker daemons via SSH contexts
-         (for example: docker context create homelab --docker "host=ssh://user@host").
-      2. Enables WSL 2 by default (Ubuntu-26.04) strictly for Bash and Linux-only utilities
-         (ansible, rsync, POSIX validation scripts) while keeping primary dev work native on Windows.
-      3. Supports -WslVersion 1 if explicitly requested.
+    Sets up WSL, a Linux distribution, a container engine or client, and container utilities.
 #>
-
-[CmdletBinding()]
-param(
-    [ValidateSet(1, 2)]
-    [int]$WslVersion = 2,
-
-    [string]$DistroName = 'Ubuntu-26.04',
-
-    [switch]$SkipDockerCli,
-
-    [switch]$SkipWsl,
-
-    [switch]$DryRun,
-
-    [switch]$NonInteractive
-)
+param([Parameter(Mandatory = $true)][PSCustomObject]$Context)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+. (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib/Common.ps1')
 
-$RepoRoot = Split-Path -Parent $PSScriptRoot
-. (Join-Path $RepoRoot 'lib\Common.ps1')
+$distro = [string]$Context.Config.distroName
+$wslVersion = [int]$Context.Config.wslVersion
+# Store WSL runs version 2 on this feature alone; version 1 needs the older one.
+$wslFeature = 'VirtualMachinePlatform'
+if ($wslVersion -eq 1) { $wslFeature = 'Microsoft-Windows-Subsystem-Linux' }
+# An audit lists every item, which says nothing about the engine the user chose.
+$selected = @()
+if ($Context.Mode -ne 'audit') { $selected = @($Context.Items | ForEach-Object { $_.id }) }
+$state = @{ RestartNeeded = $false }
 
-# ============================================================================
-# 1. Lightweight Native Docker CLI (Zero Local VM / Zero Hyper-V)
-# ============================================================================
-if (-not $SkipDockerCli) {
-    [void](Install-WinGetPackage -Id 'Docker.DockerCLI' -DisplayName 'Docker CLI (Lightweight, No VM)' -CommandCheck 'docker' -DryRun:$DryRun)
+# wsl.exe writes UTF-16 unless told otherwise.
+$env:WSL_UTF8 = '1'
 
-    Write-LogInfo "Connect native Docker CLI to remote Linux/homelab hosts with zero local VM:"
-    Write-LogInfo "  docker context create homelab --docker `"host=ssh://user@your-homelab-host`""
-    Write-LogInfo "  docker context use homelab"
-    Write-LogInfo "  docker ps"
+function Test-WslFeature {
+    # Unlike Get-WindowsOptionalFeature, this works without administrator rights. 1 means enabled.
+    $feature = Get-CimInstance -ClassName Win32_OptionalFeature -Filter "Name='$wslFeature'" -ErrorAction SilentlyContinue
+    return ($null -ne $feature -and $feature.InstallState -eq 1)
 }
 
-# ============================================================================
-# 2. Enable WSL 2 by Default (Ubuntu-26.04 for Bash, ansible, rsync)
-#    Supports -WslVersion 1 if explicitly requested.
-# ============================================================================
-$rebootNeeded = $false
-
-if (-not $SkipWsl) {
-    if ($WslVersion -eq 2) {
-        Write-LogInfo "Configuring WSL 2 ($DistroName) strictly for Bash and Linux-only tools (ansible, rsync, POSIX validation scripts)."
-    } else {
-        Write-LogInfo "Configuring WSL 1 ($DistroName) without VirtualMachinePlatform."
-    }
-
-    if ($DryRun) {
-        Write-LogDryRun "Would enable Windows optional feature: Microsoft-Windows-Subsystem-Linux (NoRestart)"
-        if ($WslVersion -eq 2) {
-            Write-LogDryRun "Would also enable opt-in feature: VirtualMachinePlatform (NoRestart)"
-        }
-        Write-LogDryRun "Would run: wsl --set-default-version $WslVersion"
-        Write-LogDryRun "Would check/install '$DistroName' for Linux shell utilities (ansible, rsync, ssh, bash)"
-    } elseif (-not (Test-IsAdmin)) {
-        Write-LogWarn "Administrator privileges are required to enable Microsoft-Windows-Subsystem-Linux. Re-run in elevated PowerShell."
-    } else {
-        # Enable Microsoft-Windows-Subsystem-Linux
-        $wslFeature = Get-WindowsOptionalFeature -Online -FeatureName 'Microsoft-Windows-Subsystem-Linux' -ErrorAction SilentlyContinue
-        if ($null -eq $wslFeature) {
-            Write-LogWarn "Windows optional feature 'Microsoft-Windows-Subsystem-Linux' was not found."
-        } elseif ($wslFeature.State -eq 'Enabled') {
-            Write-LogSuccess "Microsoft-Windows-Subsystem-Linux is already enabled."
-        } else {
-            Write-LogInfo "Enabling Microsoft-Windows-Subsystem-Linux..."
-            $res = Enable-WindowsOptionalFeature -Online -FeatureName 'Microsoft-Windows-Subsystem-Linux' -NoRestart
-            if ($res.RestartNeeded) {
-                $rebootNeeded = $true
-            }
-            Write-LogSuccess "Enabled Microsoft-Windows-Subsystem-Linux."
-        }
-
-        if ($WslVersion -eq 2) {
-            $vmpFeature = Get-WindowsOptionalFeature -Online -FeatureName 'VirtualMachinePlatform' -ErrorAction SilentlyContinue
-            if ($null -ne $vmpFeature -and $vmpFeature.State -ne 'Enabled') {
-                Write-LogInfo "Enabling VirtualMachinePlatform for WSL 2..."
-                $res2 = Enable-WindowsOptionalFeature -Online -FeatureName 'VirtualMachinePlatform' -NoRestart
-                if ($res2.RestartNeeded) {
-                    $rebootNeeded = $true
-                }
-                Write-LogSuccess "Enabled VirtualMachinePlatform."
-            }
-        }
-
-        if ($rebootNeeded) {
-            Write-LogWarn "A Windows REBOOT is required to finish enabling WSL. After rebooting, re-run this script to set WSL default version $WslVersion and install '$DistroName'."
-        } elseif (Test-CommandExists 'wsl') {
-            Write-LogInfo "Setting default WSL version to $WslVersion..."
-            & wsl --set-default-version $WslVersion
-            if ($LASTEXITCODE -eq 0) {
-                Write-LogSuccess "Default WSL version set to $WslVersion."
-            }
-
-            $existingDistros = @(& wsl --list --quiet 2>$null | ForEach-Object { ($_ -replace "`0", '').Trim() } | Where-Object { $_ -ne '' })
-            if ($existingDistros -contains $DistroName) {
-                Write-LogSuccess "WSL distro '$DistroName' is already installed."
-            } else {
-                Write-LogInfo "Installing '$DistroName' (--no-launch) for lightweight Linux utilities (ansible, rsync, ssh, bash)..."
-                & wsl --install -d $DistroName --version $WslVersion --no-launch
-                if ($WslVersion -eq 1) {
-                    Write-LogInfo "Ensure '$DistroName' runs in WSL 1 mode after initial user creation: wsl --set-version $DistroName 1"
-                }
-            }
-        }
-    }
-
-    # Record distro name so PowerShell & Git Bash wrappers target the chosen distro
-    [void](Set-UserEnvVar -Name 'WINDEV_WSL_DISTRO' -Value $DistroName -DryRun:$DryRun)
-
-    # Create recommended zero-duplication %USERPROFILE%\.wslconfig if not already present (WSL 2)
-    if ($WslVersion -eq 2) {
-        $wslConfigPath = Join-Path $env:USERPROFILE '.wslconfig'
-        if (Test-Path -LiteralPath $wslConfigPath) {
-            Write-LogInfo "Existing $wslConfigPath found; preserving user configuration."
-        } elseif ($DryRun) {
-            Write-LogDryRun "Would create recommended mirrored-networking WSL 2 config at $wslConfigPath"
-        } else {
-            $wslConfigBody = @"
-[wsl2]
-networkingMode=mirrored
-dnsTunneling=true
-autoProxy=true
-
-[experimental]
-autoMemoryReclaim=gradual
-"@
-            $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-            [System.IO.File]::WriteAllText($wslConfigPath, $wslConfigBody, $utf8NoBom)
-            Write-LogSuccess "Created recommended WSL 2 config at $wslConfigPath"
-        }
-    }
-
-    Write-LogInfo "Tip: Inside WSL $WslVersion ($DistroName), configure /etc/wsl.conf (metadata,umask=022 + appendWindowsPath=false), symlink ~/.ssh -> /mnt/c/Users/<user>/.ssh, and install ansible/rsync."
+function Test-WslReady {
+    if (-not (Test-WslPackageInstalled) -or -not (Test-WslFeature)) { return $false }
+    return ((Invoke-Native -FilePath 'wsl.exe' -ArgumentList @('--version') -Quiet).ExitCode -eq 0)
 }
 
-Write-LogSuccess "Lightweight Docker CLI and WSL $WslVersion configuration step complete."
+function Test-DistroInstalled {
+    return (@(Get-WslDistro | Where-Object { $_.Name -eq $distro }).Count -gt 0)
+}
+
+function Test-OtherWslVersion {
+    # True when the distribution runs on the WSL version that was not chosen.
+    return (@(Get-WslDistro | Where-Object { $_.Name -eq $distro -and $_.Version -ne $wslVersion }).Count -gt 0)
+}
+
+function Get-ConvertHint {
+    # Converting takes a while and needs free disk space, so it is left to the user.
+    return "$distro is installed, but not as WSL $wslVersion. To convert it, back it up and run: wsl --set-version $distro $wslVersion"
+}
+
+function Enable-Wsl {
+    $feature = Get-WindowsOptionalFeature -Online -FeatureName $wslFeature
+    if ($null -eq $feature) { throw "This edition of Windows does not offer the '$wslFeature' feature." }
+    if ([string]$feature.State -eq 'EnablePending') {
+        $state.RestartNeeded = $true
+    } elseif ([string]$feature.State -ne 'Enabled') {
+        $change = Enable-WindowsOptionalFeature -Online -FeatureName $wslFeature -All -NoRestart
+        $state.RestartNeeded = [bool]$change.RestartNeeded
+    }
+
+    # Said before anything below can fail: the feature change alone already needs the restart.
+    if ($state.RestartNeeded) { Set-RebootRequired -Context $Context -Reason 'to finish enabling WSL' }
+
+    $package = Install-WinGetPackage -Context $Context -Id 'Microsoft.WSL'
+    if ($package.Status -notin @('installed', 'updated', 'already-present')) { return $package }
+
+    if ($state.RestartNeeded) {
+        return (New-ItemResult 'installed' 'Restart Windows, then run this again to install the Linux distribution.')
+    }
+    if (-not (Test-WslPackageInstalled)) { throw 'The WSL package was installed but cannot be found. Restart Windows, then run this again.' }
+}
+
+function Install-Distro {
+    if ($state.RestartNeeded) { return (New-ItemResult 'skipped' "Restart Windows, then run this again to install $distro.") }
+    if (-not (Test-WslReady)) {
+        if (-not $Context.IsAdmin) { return (New-ItemResult 'needs-admin' 'WSL is not enabled yet, and enabling it needs administrator rights.') }
+        return (New-ItemResult 'failed' 'WSL is not ready, so the distribution cannot be installed.')
+    }
+    # Set here and not when WSL is enabled, because WSL may have been on this PC already, with 1 as its default.
+    # Some distributions refuse '--install --version'.
+    [void](Invoke-Native -FilePath 'wsl.exe' -ArgumentList @('--set-default-version', "$wslVersion") -AllowedExitCodes 0)
+    $install = Invoke-Native -FilePath 'wsl.exe' -ArgumentList @('--install', '--distribution', $distro, '--no-launch')
+    if ($install.ExitCode -ne 0) {
+        throw "Could not install '$distro' (code $($install.ExitCode)). 'wsl --list --online' shows the available names. WSL 2 also needs virtualization enabled in the PC's firmware."
+    }
+    if (Test-OtherWslVersion) { return (New-ItemResult 'failed' (Get-ConvertHint)) }
+    return (New-ItemResult 'installed' "Run 'wsl --distribution $distro' once to create your Linux user.")
+}
+
+function Test-WslToolset {
+    if ((Get-UserEnvVar -Name 'WINDEV_WSL_DISTRO') -ne $distro -or -not (Test-WslPackageInstalled) -or -not (Test-DistroInstalled)) { return $false }
+    foreach ($tool in @('ansible', 'rsync')) {
+        $probe = Invoke-Native -FilePath 'wsl.exe' -ArgumentList @('--distribution', $distro, '--exec', $tool, '--version') -Quiet
+        if ($probe.ExitCode -ne 0) { return $false }
+    }
+    return $true
+}
+
+function Install-WslToolset {
+    if ($state.RestartNeeded) { return (New-ItemResult 'skipped' 'Restart Windows, then run this again.') }
+    if (-not (Test-WslPackageInstalled) -or -not (Test-DistroInstalled)) { return (New-ItemResult 'skipped' "$distro is not installed yet.") }
+    $run = @('--distribution', $distro, '--user', 'root', '--exec')
+    if ((Invoke-Native -FilePath 'wsl.exe' -ArgumentList ($run + @('apt-get', '--version')) -Quiet).ExitCode -eq 0) {
+        [void](Invoke-Native -FilePath 'wsl.exe' -ArgumentList ($run + @('apt-get', 'update')) -AllowedExitCodes 0)
+        $install = @('env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', 'install', '--yes', 'ansible', 'rsync', 'openssh-client')
+    } elseif ((Invoke-Native -FilePath 'wsl.exe' -ArgumentList ($run + @('dnf', '--version')) -Quiet).ExitCode -eq 0) {
+        $install = @('dnf', 'install', '--assumeyes', 'ansible', 'rsync', 'openssh-clients')
+    } else {
+        throw "$distro uses neither apt nor dnf. Install ansible and rsync in it yourself, then run this again."
+    }
+    [void](Invoke-Native -FilePath 'wsl.exe' -ArgumentList ($run + $install) -AllowedExitCodes 0)
+    # Tells the shell profiles which distribution has the tools.
+    [void](Set-UserEnvVar -Context $Context -Name 'WINDEV_WSL_DISTRO' -Value $distro)
+}
+
+function Get-WslConfigText {
+    # Mirrored networking, DNS tunnelling and proxy detection need Windows 11 22H2 and WSL 2.
+    if ($wslVersion -ne 2 -or [Environment]::OSVersion.Version.Build -lt 22621) { return $null }
+    return "[wsl2]`nnetworkingMode=mirrored`ndnsTunneling=true`nautoProxy=true`n"
+}
+
+function Add-DockerPlugin {
+    # The Docker CLI looks for 'docker compose' and 'docker buildx' here, not on PATH.
+    param([string]$Name)
+    $source = Get-CommandPath -Name $Name
+    if (-not $source) { throw "$Name was installed but cannot be found. Open a new terminal and run this again." }
+    $file = Get-Item -LiteralPath $source
+    if ($file.LinkType -and $file.Target) { $source = [string]@($file.Target)[0] }
+    $folder = Join-Path (Get-UserHome) '.docker/cli-plugins'
+    [void](New-DirectoryIfMissing -Context $Context -Path $folder)
+    $target = Join-Path $folder "$Name.exe"
+    if (Test-Path -LiteralPath $target) {
+        if ((Get-FileHash -LiteralPath $target).Hash -eq (Get-FileHash -LiteralPath $source).Hash) { return }
+        [void](Backup-UserFile -Context $Context -Path $target)
+    }
+    Copy-Item -LiteralPath $source -Destination $target -Force
+}
+
+foreach ($item in $Context.Items) {
+    switch ($item.id) {
+        'wsl' {
+            Invoke-CatalogItem -Context $Context -Item $item -Test { Test-WslReady } -Install { Enable-Wsl } -Update {
+                Install-WinGetPackage -Context $Context -Id 'Microsoft.WSL' -Update
+            }
+        }
+        'wsl-distro' {
+            Invoke-CatalogItem -Context $Context -Item $item -Test {
+                if ($Context.Mode -ne 'audit' -and (Test-OtherWslVersion)) { return (New-ItemResult 'skipped' (Get-ConvertHint)) }
+                Test-DistroInstalled
+            } -Install { Install-Distro } -Update {
+                New-ItemResult 'already-present' "Update packages inside $distro with its own package manager."
+            }
+        }
+        'wsl-config' {
+            $wslConfigPath = Join-Path (Get-UserHome) '.wslconfig'
+            Invoke-CatalogItem -Context $Context -Item $item -Test {
+                if (Test-Path -LiteralPath $wslConfigPath) { return $true }
+                if ($null -eq (Get-WslConfigText)) { return (New-ItemResult 'skipped' 'The WSL defaults suit this Windows build and WSL version.') }
+                return $false
+            } -Install {
+                [void](Write-TextFileIfChanged -Context $Context -Path $wslConfigPath -Content (Get-WslConfigText))
+            }
+        }
+        'wsl-toolset' {
+            Invoke-CatalogItem -Context $Context -Item $item -Test { Test-WslToolset } -Install { Install-WslToolset } -Update { Install-WslToolset }
+        }
+        { $_ -in @('docker-compose', 'docker-buildx') } {
+            $plugin = $item.id
+            Invoke-CatalogItem -Context $Context -Item $item -Test {
+                foreach ($engine in @('docker-desktop', 'rancher-desktop', 'podman')) {
+                    if ($selected -contains $engine) { return (New-ItemResult 'skipped' "Not needed with $engine.") }
+                }
+                if (-not (Test-CommandExists -Name 'docker')) { return $false }
+                (Invoke-Native -FilePath 'docker' -ArgumentList @(($plugin -replace '^docker-', ''), 'version') -Quiet).ExitCode -eq 0
+            } -Install {
+                $result = Install-WinGetPackage -Context $Context -Id $item.install.id
+                if ($result.Status -in @('installed', 'already-present')) { Add-DockerPlugin -Name $plugin }
+                return $result
+            } -Update {
+                $result = Install-WinGetPackage -Context $Context -Id $item.install.id -Update
+                if ($result.Status -eq 'updated') { Add-DockerPlugin -Name $plugin }
+                return $result
+            }
+        }
+        default { Invoke-CatalogItem -Context $Context -Item $item }
+    }
+}

@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "components": [
+    { "id": "windows", "order": 2, "name": "Windows", "category": "Core", "description": "Windows settings.", "script": "scripts/02-Configure-Windows.ps1" },
+    { "id": "shelltools", "order": 3, "name": "Shell tools", "category": "Core", "description": "Shell tools.", "script": "scripts/03-Install-ShellTools.ps1" },
+    { "id": "devops", "order": 7, "name": "DevOps", "category": "DevOps & SRE", "description": "DevOps tools.", "script": "scripts/07-Install-DevOpsTools.ps1" },
+    { "id": "editors", "order": 9, "name": "Editors", "category": "Editors & AI", "description": "Editors.", "script": "scripts/09-Install-Editors.ps1" },
+    { "id": "wsl-docker-cli", "order": 11, "name": "Containers & WSL", "category": "DevOps & SRE", "description": "Containers.", "script": "scripts/11-Setup-DockerCli-WSL.ps1" }
+  ],
+  "items": [
+    { "id": "git", "component": "windows", "kind": "tool", "name": "Git", "description": "Version control.", "group": "Core", "default": true, "check": { "command": "git" }, "install": { "method": "winget", "id": "Git.Git" } },
+    { "id": "long-paths", "component": "windows", "kind": "setting", "name": "Long paths", "description": "Long paths.", "group": "Settings", "default": true, "requiresAdmin": true, "install": { "method": "builtin" } },
+    { "id": "ripgrep", "component": "shelltools", "kind": "tool", "name": "ripgrep", "description": "Search.", "group": "Search", "default": true, "check": { "command": "rg" }, "install": { "method": "winget", "id": "BurntSushi.ripgrep.MSVC" } },
+    { "id": "btop", "component": "shelltools", "kind": "tool", "name": "btop", "description": "Monitor.", "group": "System", "default": false, "check": { "command": "btop" }, "install": { "method": "winget", "id": "aristocratos.btop4win" } },
+    { "id": "kubectl", "component": "devops", "kind": "tool", "name": "kubectl", "description": "Kubernetes client.", "group": "Kubernetes", "default": true, "check": { "command": "kubectl" }, "install": { "method": "winget", "id": "Kubernetes.kubectl" } },
+    { "id": "helm", "component": "devops", "kind": "tool", "name": "Helm", "description": "Kubernetes packages.", "group": "Kubernetes", "default": false, "requires": ["kubectl"], "check": { "command": "helm" }, "install": { "method": "winget", "id": "Helm.Helm" } },
+    { "id": "helmfile", "component": "devops", "kind": "tool", "name": "helmfile", "description": "Helm releases.", "group": "Kubernetes", "default": false, "requires": ["helm"], "check": { "command": "helmfile" }, "install": { "method": "winget", "id": "Helmfile.Helmfile" } },
+    { "id": "terraform", "component": "devops", "kind": "tool", "name": "Terraform", "description": "Infrastructure as code.", "group": "IaC", "default": false, "check": { "command": "terraform" }, "install": { "method": "winget", "id": "Hashicorp.Terraform" } },
+    { "id": "vscode", "component": "editors", "kind": "tool", "name": "VS Code", "description": "Editor.", "group": "Editors", "default": true, "check": { "command": "code" }, "install": { "method": "winget", "id": "Microsoft.VisualStudioCode" } },
+    { "id": "zed", "component": "editors", "kind": "tool", "name": "Zed", "description": "Editor.", "group": "Editors", "default": false, "check": { "command": "zed" }, "install": { "method": "winget", "id": "ZedIndustries.Zed" } },
+    { "id": "wsl2", "component": "wsl-docker-cli", "kind": "setting", "name": "WSL 2", "description": "Linux on Windows.", "group": "WSL", "default": false, "requiresAdmin": true, "install": { "method": "builtin" } },
+    { "id": "docker-cli", "component": "wsl-docker-cli", "kind": "tool", "name": "Docker CLI", "description": "Client only.", "group": "Containers", "default": true, "exclusiveGroup": "container-engine", "check": { "command": "docker" }, "install": { "method": "winget", "id": "Docker.DockerCLI" } },
+    { "id": "docker-desktop", "component": "wsl-docker-cli", "kind": "tool", "name": "Docker Desktop", "description": "Engine.", "group": "Containers", "default": false, "exclusiveGroup": "container-engine", "requires": ["wsl2"], "check": { "command": "docker" }, "install": { "method": "winget", "id": "Docker.DockerDesktop" } },
+    { "id": "podman", "component": "wsl-docker-cli", "kind": "tool", "name": "Podman", "description": "Engine.", "group": "Containers", "default": false, "exclusiveGroup": "container-engine", "requires": ["wsl2"], "check": { "command": "podman" }, "install": { "method": "winget", "id": "RedHat.Podman" } }
+  ],
+  "profiles": [
+    { "id": "minimal", "name": "Minimal", "description": "Basics.", "components": ["windows", "shelltools"] },
+    { "id": "dev", "name": "Developer", "description": "Default.", "components": ["windows", "shelltools", "editors"] },
+    { "id": "devops", "name": "DevOps", "description": "DevOps.", "components": ["windows", "shelltools", "devops"], "items": ["terraform", "btop"], "excludeItems": ["ripgrep"] },
+    { "id": "full", "name": "Full", "description": "Everything.", "components": ["windows", "shelltools", "devops", "editors", "wsl-docker-cli"], "items": ["terraform"] }
+  ]
+}

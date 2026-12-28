@@ -1,138 +1,128 @@
 <#
 .SYNOPSIS
-    Install the 5 focused developer language toolchains plus mise (NO Ruby).
-
-.DESCRIPTION
-    Installs 5 native Windows language toolchains:
-      1. Rust (rustup + clippy, rustfmt, rust-analyzer + MSVC C++ Build Tools check)
-      2. Go (official Windows package)
-      3. Python (uv + managed Python interpreter)
-      4. Node.js (via mise, default: lts)
-      5. Bun (WinGet / official installer)
-    Respects Dev Drive environment variables set by 01-Setup-DevDrive.ps1.
+    Installs the selected languages, runtimes and version managers.
 #>
-
-[CmdletBinding()]
-param(
-    [string]$DevDrive = 'D',
-    [string]$NodeVersion = 'lts',
-    [string]$PythonVersion = '3.12',
-    [switch]$SkipVcBuildTools,
-    [switch]$DryRun,
-    [switch]$NonInteractive
-)
+param([Parameter(Mandatory = $true)][PSCustomObject]$Context)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+. (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib/Common.ps1')
 
-$RepoRoot = Split-Path -Parent $PSScriptRoot
-. (Join-Path $RepoRoot 'lib\Common.ps1')
+$localBin = Join-Path (Get-UserHome) '.local/bin'
+$nodeVersion = [string]$Context.Config.nodeVersion
+$pythonVersion = [string]$Context.Config.pythonVersion
 
-function Test-VcBuildToolsInstalled {
-    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-    if (-not (Test-Path -LiteralPath $vswhere)) {
-        return $false
-    }
-    try {
-        $installPath = (& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null)
-        return (-not [string]::IsNullOrWhiteSpace($installPath))
-    } catch {
-        return $false
-    }
+function Assert-Command {
+    param([string]$Name)
+    if (-not (Test-CommandExists -Name $Name)) { throw "$Name is not available. Install it first, or open a new terminal and run this again." }
 }
 
-# 0. mise polyglot version manager
-[void](Install-WinGetPackage -Id 'jdx.mise' -DisplayName 'mise' -CommandCheck 'mise' -DryRun:$DryRun)
-if ($env:MISE_DATA_DIR) {
-    [void](Ensure-UserPathEntry -Entry (Join-Path $env:MISE_DATA_DIR 'shims') -DryRun:$DryRun)
-} else {
-    [void](Ensure-UserPathEntry -Entry (Join-Path $env:LOCALAPPDATA 'mise\shims') -DryRun:$DryRun)
+function Get-MiseConfigPath {
+    # The file 'mise use --global' edits.
+    if ($env:MISE_GLOBAL_CONFIG_FILE) { return $env:MISE_GLOBAL_CONFIG_FILE }
+    if ($env:MISE_CONFIG_DIR) { return (Join-Path $env:MISE_CONFIG_DIR 'config.toml') }
+    $base = $env:XDG_CONFIG_HOME
+    if (-not $base) { $base = Join-Path (Get-UserHome) '.config' }
+    return (Join-Path $base 'mise/config.toml')
 }
 
-# 1. Rust MSVC prerequisite (Visual Studio 2022 C++ Build Tools) + Rustup
-if (-not $SkipVcBuildTools) {
-    if (Test-VcBuildToolsInstalled) {
-        Write-LogSuccess "Visual Studio C++ Build Tools (Rust MSVC linker) detected."
-    } elseif ($DryRun) {
-        Write-LogDryRun "Would install Microsoft.VisualStudio.2022.BuildTools (VCTools workload) for Rust MSVC compilation."
-    } else {
-        Write-LogInfo "Visual Studio C++ Build Tools not detected (required by Rust x86_64-pc-windows-msvc linker)."
-        $shouldInstallVc = Confirm-Action -Prompt "Install Visual Studio 2022 C++ Build Tools via WinGet (~2-3 GB)?" -DefaultYes $true -NonInteractive:$NonInteractive
-        if ($shouldInstallVc) {
-            $override = '--quiet --wait --norestart --nocache --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended'
-            [void](Install-WinGetPackage -Id 'Microsoft.VisualStudio.2022.BuildTools' -DisplayName 'VS 2022 C++ Build Tools' -Override $override -DryRun:$DryRun)
-        } else {
-            Write-LogWarn "Skipped VS C++ Build Tools. Rust compilation will fail until MSVC linker (link.exe) is installed."
+function Install-Node {
+    Assert-Command -Name 'mise'
+    # The shims are what every shell and editor finds, so they must be on PATH.
+    $dataDir = Get-UserEnvVar -Name 'MISE_DATA_DIR'
+    if (-not $dataDir) { $dataDir = Join-Path (Get-LocalAppData) 'mise' }
+    [void](Backup-UserFile -Context $Context -Path (Get-MiseConfigPath))
+    [void](Invoke-Native -FilePath 'mise' -ArgumentList @('use', '--global', "node@$nodeVersion") -AllowedExitCodes 0)
+    [void](Add-UserPathEntry -Context $Context -Entry (Join-Path $dataDir 'shims') -Prepend)
+}
+
+function Install-Python {
+    Assert-Command -Name 'uv'
+    # Ahead of the Microsoft Store's 'python' placeholder.
+    [void](Add-UserPathEntry -Context $Context -Entry $localBin -Prepend)
+    # --default also creates plain 'python' and 'python3' commands.
+    [void](Invoke-Native -FilePath 'uv' -ArgumentList @('python', 'install', '--default', $pythonVersion) -AllowedExitCodes 0)
+}
+
+function Install-RustToolchain {
+    Assert-Command -Name 'rustup'
+    [void](Invoke-Native -FilePath 'rustup' -ArgumentList @('toolchain', 'install', 'stable', '--component', 'clippy,rustfmt,rust-analyzer') -AllowedExitCodes 0)
+    $active = Invoke-Native -FilePath 'rustup' -ArgumentList @('default') -Quiet
+    if ($active.ExitCode -ne 0) { [void](Invoke-Native -FilePath 'rustup' -ArgumentList @('default', 'stable') -AllowedExitCodes 0) }
+}
+
+function Test-CppTool {
+    $programFiles = ${env:ProgramFiles(x86)}
+    if (-not $programFiles) { return $false }
+    $vswhere = Join-Path $programFiles 'Microsoft Visual Studio/Installer/vswhere.exe'
+    if (-not (Test-Path -LiteralPath $vswhere)) { return $false }
+    $component = 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64'
+    if ($Context.Architecture -eq 'arm64') { $component = 'Microsoft.VisualStudio.Component.VC.Tools.ARM64' }
+    $found = Invoke-Native -FilePath $vswhere -ArgumentList @('-latest', '-products', '*', '-requires', $component, '-property', 'installationPath') -Quiet
+    return ($found.ExitCode -eq 0 -and $found.Output.Trim() -ne '')
+}
+
+foreach ($item in $Context.Items) {
+    switch ($item.id) {
+        'node' {
+            Invoke-CatalogItem -Context $Context -Item $item -Test {
+                Test-CommandExists -Name 'node'
+            } -Install { Install-Node } -Update {
+                Assert-Command -Name 'mise'
+                [void](Invoke-Native -FilePath 'mise' -ArgumentList @('upgrade', 'node') -AllowedExitCodes 0)
+            }
         }
-    }
-}
-
-if (Test-CommandExists 'rustup') {
-    Write-LogSuccess "Rustup is already installed ($(& rustup --version 2>$null | Select-Object -First 1))."
-} else {
-    [void](Install-WinGetPackage -Id 'Rustlang.Rustup' -DisplayName 'Rustup' -CommandCheck 'rustup' -DryRun:$DryRun)
-}
-
-if ($DryRun) {
-    Write-LogDryRun "Would ensure Rust stable toolchain and components: clippy, rustfmt, rust-analyzer"
-} elseif (Test-CommandExists 'rustup') {
-    Write-LogInfo "Ensuring Rust stable toolchain and components (clippy, rustfmt, rust-analyzer)..."
-    & rustup toolchain install stable
-    & rustup default stable
-    & rustup component add clippy rustfmt rust-analyzer
-    Write-LogSuccess "Rust toolchain ready ($(& rustc --version 2>$null))."
-} else {
-    Write-LogWarn "rustup not found in current PATH yet. Restart terminal and run: rustup component add clippy rustfmt rust-analyzer"
-}
-
-# 2. Go
-[void](Install-WinGetPackage -Id 'GoLang.Go' -DisplayName 'Go' -CommandCheck 'go' -DryRun:$DryRun)
-if ((Test-CommandExists 'go') -and -not $DryRun) {
-    Write-LogSuccess "Go toolchain ready ($(& go version 2>$null))."
-}
-
-# 3. Python via uv (+ managed Python interpreter)
-[void](Install-WinGetPackage -Id 'astral-sh.uv' -DisplayName 'uv (Python toolchain)' -CommandCheck 'uv' -DryRun:$DryRun)
-if ($DryRun) {
-    Write-LogDryRun "Would install managed Python $PythonVersion via: uv python install $PythonVersion"
-} elseif (Test-CommandExists 'uv') {
-    Write-LogInfo "Ensuring managed Python $PythonVersion via uv..."
-    & uv python install $PythonVersion
-    Write-LogSuccess "uv and Python $PythonVersion ready ($(& uv --version 2>$null))."
-} else {
-    Write-LogWarn "uv not found in current PATH yet. Restart terminal and run: uv python install $PythonVersion"
-}
-
-# 4. Node.js via mise
-if ($DryRun) {
-    Write-LogDryRun "Would install Node.js ($NodeVersion) globally via: mise use --global node@$NodeVersion"
-} elseif (Test-CommandExists 'mise') {
-    Write-LogInfo "Ensuring Node.js ($NodeVersion) via mise..."
-    & mise use --global "node@$NodeVersion"
-    Refresh-SessionPath
-    Write-LogSuccess "Node.js ($NodeVersion) configured via mise."
-} else {
-    Write-LogWarn "mise not found in current PATH yet. Restart terminal and run: mise use --global node@$NodeVersion"
-}
-
-# 5. Bun
-if (Test-CommandExists 'bun') {
-    Write-LogSuccess "Bun is already installed ($(& bun --version 2>$null))."
-} elseif ($DryRun) {
-    Write-LogDryRun "Would install Bun via WinGet (Oven-sh.Bun) with fallback to https://bun.sh/install.ps1"
-} else {
-    $bunInstalled = Install-WinGetPackage -Id 'Oven-sh.Bun' -DisplayName 'Bun' -CommandCheck 'bun' -DryRun:$DryRun
-    if (-not $bunInstalled -and -not (Test-CommandExists 'bun')) {
-        Write-LogInfo "Falling back to official Bun Windows installer..."
-        try {
-            $bunScript = Invoke-RestMethod -Uri 'https://bun.sh/install.ps1'
-            Invoke-Expression $bunScript
-            Refresh-SessionPath
-        } catch {
-            Write-LogWarn "Bun installer failed: $($_.Exception.Message)"
+        'python' {
+            Invoke-CatalogItem -Context $Context -Item $item -Test {
+                if (-not (Test-CommandExists -Name 'uv')) { return $false }
+                $managed = Invoke-Native -FilePath 'uv' -ArgumentList @('python', 'find', '--managed-python', '--no-project', $pythonVersion) -Quiet
+                return ($managed.ExitCode -eq 0 -and (Test-CommandExists -Name 'python'))
+            } -Install { Install-Python } -Update {
+                Assert-Command -Name 'uv'
+                [void](Invoke-Native -FilePath 'uv' -ArgumentList @('python', 'upgrade', $pythonVersion) -AllowedExitCodes 0)
+            }
         }
+        'rust' {
+            Invoke-CatalogItem -Context $Context -Item $item -Test {
+                if (-not (Test-CommandExists -Name 'rustup')) { return $false }
+                # rustup alone is not Rust: a toolchain must answer.
+                return ((Invoke-Native -FilePath 'rustup' -ArgumentList @('run', 'stable', 'rustc', '--version') -Quiet).ExitCode -eq 0)
+            } -Install {
+                if (-not (Test-CommandExists -Name 'rustup')) {
+                    $result = Install-WinGetPackage -Context $Context -Id $item.install.id
+                    if ($result.Status -notin @('installed', 'already-present')) { return $result }
+                    $cargoHome = Get-UserEnvVar -Name 'CARGO_HOME'
+                    if (-not $cargoHome) { $cargoHome = Join-Path (Get-UserHome) '.cargo' }
+                    [void](Add-UserPathEntry -Context $Context -Entry (Join-Path $cargoHome 'bin'))
+                }
+                Install-RustToolchain
+            } -Update {
+                Assert-Command -Name 'rustup'
+                [void](Invoke-Native -FilePath 'rustup' -ArgumentList @('update', 'stable') -AllowedExitCodes 0)
+            }
+        }
+        'cpp-build-tools' {
+            Invoke-CatalogItem -Context $Context -Item $item -Test { Test-CppTool } -Install {
+                $override = $item.install.override
+                if ($Context.Architecture -eq 'arm64') { $override += ' --add Microsoft.VisualStudio.Component.VC.Tools.ARM64' }
+                Write-LogInfo 'Installing the C++ Build Tools. This downloads several gigabytes and can take a while.'
+                Install-WinGetPackage -Context $Context -Id $item.install.id -Override $override
+            } -Update {
+                Install-WinGetPackage -Context $Context -Id $item.install.id -Override '--quiet --wait --norestart --nocache' -Update
+            }
+        }
+        'go' {
+            Invoke-CatalogItem -Context $Context -Item $item -Install {
+                $result = Install-WinGetPackage -Context $Context -Id $item.install.id
+                # Where 'go install' puts programs.
+                $goPath = Get-UserEnvVar -Name 'GOPATH'
+                if (-not $goPath) { $goPath = Join-Path (Get-UserHome) 'go' }
+                [void](Add-UserPathEntry -Context $Context -Entry (Join-Path $goPath 'bin'))
+                return $result
+            } -Update {
+                Install-WinGetPackage -Context $Context -Id $item.install.id -Update
+            }
+        }
+        default { Invoke-CatalogItem -Context $Context -Item $item }
     }
-    [void](Ensure-UserPathEntry -Entry (Join-Path $env:USERPROFILE '.bun\bin') -DryRun:$DryRun)
 }
-
-Write-LogSuccess "Language runtime installation complete (Rust, Go, Python/uv, Node.js/mise, Bun)."
