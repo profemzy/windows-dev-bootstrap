@@ -1,34 +1,21 @@
-# ============================================================================
-# 20-history.bash - Rich Bash history & ergonomic shell options (Git Bash)
-# ============================================================================
+# History and shell options.
 
-case "$-" in
-    *i*) ;;
-    *) return 0 ;;
+HISTSIZE=50000
+HISTFILESIZE=100000
+HISTCONTROL=ignoreboth:erasedups
+HISTTIMEFORMAT='%F %T '
+
+shopt -s histappend cmdhist checkwinsize
+shopt -s globstar 2>/dev/null
+
+# Save each command at once, so closing the window does not lose it.
+case "${PROMPT_COMMAND:-}" in
+    *'history -a'*) ;;
+    *) PROMPT_COMMAND="history -a${PROMPT_COMMAND:+; $PROMPT_COMMAND}" ;;
 esac
 
-export HISTSIZE=50000
-export HISTFILESIZE=100000
-export HISTCONTROL="ignoreboth:erasedups"
-export HISTIGNORE="ls:ll:la:cd:pwd:bg:fg:history:clear:exit"
-export HISTTIMEFORMAT="%F %T "
-
-shopt -s histappend
-shopt -s cmdhist
-shopt -s checkwinsize
-shopt -s globstar 2>/dev/null || true
-shopt -s autocd 2>/dev/null || true
-shopt -s cdspell 2>/dev/null || true
-shopt -s dirspell 2>/dev/null || true
-
-_win_history_sync() {
-    history -a
-}
-
-if [[ "${PROMPT_COMMAND:-}" != *"_win_history_sync"* ]]; then
-    if [ -n "${PROMPT_COMMAND:-}" ]; then
-        PROMPT_COMMAND="_win_history_sync;${PROMPT_COMMAND}"
-    else
-        PROMPT_COMMAND="_win_history_sync"
-    fi
-fi
+# 'ln -s' makes real Windows links when it can (Developer Mode or administrator).
+case " ${MSYS:-} " in
+    *winsymlinks*) ;;
+    *) export MSYS="${MSYS:+$MSYS }winsymlinks:native" ;;
+esac

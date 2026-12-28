@@ -1,81 +1,53 @@
-# ============================================================================
-# 50-aliases.bash - Developer, DevOps/SRE, and Windows Dev Drive aliases
-# ============================================================================
+# Shorthands, defined only for installed programs and only where the name is free.
 
-case "$-" in
-    *i*) ;;
-    *) return 0 ;;
-esac
+_windev_alias() { # name, program, expansion
+    command -v "$2" >/dev/null 2>&1 || return 0
+    type -t "$1" >/dev/null 2>&1 && ! alias "$1" >/dev/null 2>&1 && return 0
+    # shellcheck disable=SC2139
+    alias "$1=$3"
+}
 
-# Modern file listing (eza)
-if command -v eza &>/dev/null; then
-    alias ls='eza --group-directories-first --icons=auto'
-    alias ll='eza -lh --git --group-directories-first --icons=auto'
-    alias la='eza -lah --git --group-directories-first --icons=auto'
+if command -v eza >/dev/null 2>&1; then
+    # Git for Windows predefines ll with plain ls.
+    alias ll='eza -l --git --group-directories-first --icons=auto'
+    alias la='eza -la --git --group-directories-first --icons=auto'
     alias lt='eza --tree --level=2 --icons=auto'
-else
-    alias ll='ls -alFh --color=auto'
-    alias la='ls -A --color=auto'
 fi
 
-# Windows clipboard helpers
-if command -v clip.exe &>/dev/null; then
-    alias pbcopy='clip.exe'
-fi
-if command -v pwsh.exe &>/dev/null; then
-    alias pbpaste='pwsh.exe -NoProfile -Command Get-Clipboard'
-elif command -v powershell.exe &>/dev/null; then
-    alias pbpaste='powershell.exe -NoProfile -Command Get-Clipboard'
-fi
+_windev_alias gs git 'git status -sb'
+_windev_alias gd git 'git diff'
+_windev_alias gds git 'git diff --staged'
+_windev_alias glog git 'git log --oneline --graph --decorate -n 20'
+_windev_alias lg lazygit lazygit
+_windev_alias lzd lazydocker lazydocker
 
-# Git & TUI shortcuts
-alias gs='git status -sb'
-alias gd='git diff'
-alias gds='git diff --staged'
-alias gl='git log --oneline --graph --decorate -n 20'
-command -v lazygit &>/dev/null && alias lg='lazygit'
-command -v lazydocker &>/dev/null && alias ld='lazydocker'
+_windev_alias d docker docker
+_windev_alias dc docker 'docker compose'
+_windev_alias dps docker 'docker ps --format "table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}"'
 
-# Docker, Kubernetes, and Terraform shortcuts
-alias d='docker'
-alias dc='docker compose'
-alias dps='docker ps --format "table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}"'
+_windev_alias k kubectl kubectl
+_windev_alias kgp kubectl 'kubectl get pods'
+_windev_alias kgs kubectl 'kubectl get services'
+_windev_alias kgn kubectl 'kubectl get nodes -o wide'
+_windev_alias kctx kubectx kubectx
+_windev_alias kns kubens kubens
+_windev_alias tf terraform terraform
+alias k >/dev/null 2>&1 && complete -o default -F _windev_complete k
+unset -f _windev_alias
 
-alias k='kubectl'
-alias kgp='kubectl get pods'
-alias kgs='kubectl get svc'
-alias kgn='kubectl get nodes -o wide'
-alias kga='kubectl get all'
-command -v kubectx &>/dev/null && alias kctx='kubectx'
-command -v kubens &>/dev/null && alias kns='kubens'
-alias tf='terraform'
-
-# Native Windows SRE tool shortcuts
-command -v trip &>/dev/null && alias mtr='trip'
-command -v doggo &>/dev/null && alias dig='doggo'
-
-# Linux & Bash utilities via WSL 2 (Ubuntu-26.04: ansible, rsync)
-if command -v wsl.exe &>/dev/null; then
-    _windev_wsl_distro="${WINDEV_WSL_DISTRO:-Ubuntu-26.04}"
-    alias ansible="wsl.exe -d ${_windev_wsl_distro} -- ansible"
-    alias ansible-playbook="wsl.exe -d ${_windev_wsl_distro} -- ansible-playbook"
-    alias ansible-galaxy="wsl.exe -d ${_windev_wsl_distro} -- ansible-galaxy"
-    alias ansible-vault="wsl.exe -d ${_windev_wsl_distro} -- ansible-vault"
-    alias ansible-lint="wsl.exe -d ${_windev_wsl_distro} -- ansible-lint"
-    alias rsync="wsl.exe -d ${_windev_wsl_distro} -- rsync"
-    unset _windev_wsl_distro
+if [ -n "${WINDEV_PROJECTS:-}" ] && ! type -t proj >/dev/null 2>&1; then
+    proj() { cd "$(cygpath -u "$WINDEV_PROJECTS")" || return; }
 fi
 
-# Dev Drive quick navigation (honors DEV_DRIVE_ROOT, defaults to /d)
-_windev_drive_unix="/d"
-if [ -n "${DEV_DRIVE_ROOT:-}" ] && command -v cygpath &>/dev/null; then
-    _windev_drive_unix="$(cygpath -u "${DEV_DRIVE_ROOT}")"
+# Linux tools in WSL. WINDEV_WSL_DISTRO is set when the bootstrap installs them in a distribution.
+# Without the two MSYS variables, Git Bash would turn arguments such as /mnt/c/x or /etc/hosts into
+# Windows paths. '--exec' skips the Linux shell, so arguments arrive exactly as given.
+if [ -n "${WINDEV_WSL_DISTRO:-}" ] && command -v wsl.exe >/dev/null 2>&1; then
+    _windev_wsl() {
+        MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' wsl.exe --distribution "$WINDEV_WSL_DISTRO" --exec "$@"
+    }
+    for _windev_tool in ansible ansible-playbook ansible-galaxy ansible-vault ansible-inventory ansible-doc rsync; do
+        type -t "$_windev_tool" >/dev/null 2>&1 || eval "$_windev_tool() { _windev_wsl $_windev_tool \"\$@\"; }"
+    done
+    unset _windev_tool
 fi
-alias dev="cd '${_windev_drive_unix}/Projects'"
-alias tools="cd '${_windev_drive_unix}/Tools'"
-unset _windev_drive_unix
-
-# Safety & navigation
-alias ..='cd ..'
-alias ...='cd ../..'
-alias grep='grep --color=auto'
