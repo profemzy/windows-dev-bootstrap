@@ -23,10 +23,10 @@ Describe '11: WSL' {
         Reset-TestState
         $wslItems = 'wsl', 'wsl-distro', 'wsl-toolset'
         $script:package = $false; $script:feature = 2; $script:distros = @(); $script:calls = New-Object System.Collections.ArrayList
-        $script:installResult = 'installed'; $script:restart = $true
+        $script:installResult = 'installed'; $script:restart = $true; $script:runsAs = 2
         Mock Test-CommandExists { $true }   # The placeholder wsl.exe is on every PC.
         Mock Test-WslPackageInstalled { $script:package }
-        Mock Get-WslDistro { $script:distros | ForEach-Object { [PSCustomObject]@{ Name = $_; Version = 2; IsDefault = $true } } }
+        Mock Get-WslDistro { $script:distros | ForEach-Object { [PSCustomObject]@{ Name = $_; Version = $script:runsAs; IsDefault = $true } } }
         Mock Get-CimInstance { [PSCustomObject]@{ InstallState = $script:feature } }
         Mock Get-WindowsOptionalFeature { [PSCustomObject]@{ State = $(if ($script:feature -eq 1) { 'Enabled' } else { 'Disabled' }) } }
         Mock Enable-WindowsOptionalFeature { [PSCustomObject]@{ RestartNeeded = $script:restart } }
@@ -88,6 +88,29 @@ Describe '11: WSL' {
         $script:calls | Where-Object { $_ -match '--install' } | Should -BeNullOrEmpty
     }
 
+    It 'applies WSL <version> when WSL was already on the PC' -ForEach @(@{ version = 1 }, @{ version = 2 }) {
+        $script:package = $true; $script:feature = 1; $script:runsAs = $version
+        $config = Get-DefaultConfig
+        $config['wslVersion'] = $version
+        $status = Invoke-Mocked '11-Setup-DockerCli-WSL.ps1' 'wsl', 'wsl-distro' @{ Config = [PSCustomObject]$config }
+        $status['wsl'] | Should -Be 'already-present'
+        $status['wsl-distro'] | Should -Be 'installed'
+        $changes = @($script:calls | Where-Object { $_ -match '--set-default|--install' })
+        $changes | Should -Be @("--set-default-version $version", '--install --distribution Ubuntu --no-launch')
+    }
+
+    It 'fails when the new distribution ended up on the other WSL version' {
+        $script:package = $true; $script:feature = 1; $script:runsAs = 1
+        (Invoke-Mocked '11-Setup-DockerCli-WSL.ps1' 'wsl-distro')['wsl-distro'] | Should -Be 'failed'
+    }
+
+    It 'leaves an existing WSL 1 distribution alone and says how to convert it' {
+        $script:package = $true; $script:feature = 1; $script:runsAs = 1; $script:distros = @('Ubuntu')
+        (Invoke-Mocked '11-Setup-DockerCli-WSL.ps1' 'wsl-distro')['wsl-distro'] | Should -Be 'skipped'
+        ($script:context.State.Results | Where-Object { $_.id -eq 'wsl-distro' }).message | Should -Match 'wsl --set-version Ubuntu 2'
+        $script:calls | Where-Object { $_ -match '--install|--set-version' } | Should -BeNullOrEmpty
+    }
+
     It 'asks for admin rights for the distribution when WSL is not enabled' {
         (Invoke-Mocked '11-Setup-DockerCli-WSL.ps1' 'wsl-distro' @{ IsAdmin = $false })['wsl-distro'] | Should -Be 'needs-admin'
     }
@@ -99,6 +122,23 @@ Describe '11: WSL' {
         $status['docker-compose'] | Should -Be 'installed'
         $status['docker-buildx'] | Should -Be 'installed'
         (Invoke-Mocked '11-Setup-DockerCli-WSL.ps1' $ids @{ DryRun = $true })['docker-compose'] | Should -Be 'skipped'
+    }
+}
+
+Describe 'Get-WslDistro' {
+    It 'tells WSL 1 from WSL 2 by the flag, not by the Version value' {
+        Mock Test-IsWindows { $true }
+        Mock Test-Path { $true }
+        Mock Get-RegistryValue { '{b}' }
+        Mock Get-ChildItem {
+            foreach ($entry in @(@('{a}', 'Old', 7), @('{b}', 'New', 15))) {
+                $key = [PSCustomObject]@{ PSChildName = $entry[0]; Values = @{ DistributionName = $entry[1]; Flags = $entry[2]; Version = 2; State = 1 } }
+                $key | Add-Member -MemberType ScriptMethod -Name GetValue -Value { param($name, $default) if ($this.Values.ContainsKey($name)) { $this.Values[$name] } else { $default } } -PassThru
+            }
+        }
+        $found = @(Get-WslDistro)
+        $found.Version | Should -Be @(1, 2)
+        $found.IsDefault | Should -Be @($false, $true)
     }
 }
 

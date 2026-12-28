@@ -90,7 +90,7 @@ export function OptionsStep() {
 
       {(selection.has('wsl') || selection.has('wsl-distro')) && (
         <Section title="Linux on Windows">
-          <Field label="Linux distribution" error={errors.distroName} hint="A name from the list that 'wsl --list --online' shows.">
+          <Field label="Linux distribution" error={errors.distroName} hint="Ubuntu is the latest LTS release. For another, use a name that 'wsl --list --online' shows, such as Ubuntu-24.04.">
             <input {...text('distroName')} list="distros" />
           </Field>
           <datalist id="distros">
