@@ -1,14 +1,17 @@
 import { ExternalLink, Search, ShieldCheck } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { useApp, useCatalog } from '../../app-state';
+import { Bar } from '../../components/ui';
 import { itemState } from '../../core/audit';
+import { undoProposal } from '../../core/assistant/proposal';
 import type { CatalogComponent, CatalogItem } from '../../core/catalog';
 import { clearComponent, clearGroup, neededBy, setItem, suggestComponent } from '../../core/selection';
 
 type Show = 'all' | 'selected' | 'missing';
 
 export function ToolsStep() {
-  const { audit } = useApp();
+  const { audit, assistant, setAssistant, setConfig, notify } = useApp();
+  const { undo } = assistant;
   const { catalog, selection } = useCatalog();
   const [current, setCurrent] = useState(selection.components[0] ?? catalog.components[0].id);
   const [query, setQuery] = useState('');
@@ -34,6 +37,32 @@ export function ToolsStep() {
 
   return (
     <div className="stack">
+      {undo && (
+        <Bar
+          tone="success"
+          title="The suggested setup is selected"
+          actions={
+            <>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setConfig((c) => undoProposal(c, undo.before, undo.applied));
+                  setAssistant({ undo: null });
+                  notify('info', 'Your previous choices are back');
+                }}
+              >
+                Undo
+              </button>
+              <button type="button" className="btn" onClick={() => setAssistant({ undo: null })}>
+                Keep
+              </button>
+            </>
+          }
+        >
+          Nothing is installed yet. Change anything you like here.
+        </Bar>
+      )}
       <div className="row row--wrap">
         <div className="search grow">
           <Search size={16} className="icon icon--muted" aria-hidden />

@@ -4,14 +4,18 @@ import { useApp, useCatalog } from '../../app-state';
 import { Bar, Confirm, plural } from '../../components/ui';
 import { parseSetup } from '../../core/config';
 import { chooseProfile, isCustomised, resolveSelection } from '../../core/selection';
+import { Describe } from './Describe';
 
 export function RoleStep() {
-  const { backend, config, setConfig, attempt, notify, go } = useApp();
+  const { backend, config, setConfig, attempt, notify, go, setAssistant } = useApp();
   const { catalog } = useCatalog();
   const [asked, setAsked] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const customised = isCustomised(config);
-  const choose = (profile: string) => setConfig((c) => chooseProfile(c, profile));
+  const choose = (profile: string) => {
+    setConfig((c) => chooseProfile(c, profile));
+    setAssistant({ undo: null });
+  };
 
   const importSetup = () =>
     attempt('The setup could not be opened', async () => {
@@ -24,13 +28,18 @@ export function RoleStep() {
       }
       setErrors([]);
       setConfig(() => result.config);
+      setAssistant({ undo: null });
       notify(result.warnings.length > 0 ? 'warning' : 'success', 'Setup imported', result.warnings.join('\n') || 'Check it before you install.');
       go('setup', 'review');
     });
 
   return (
     <div className="stack">
-      <p className="muted">Pick the closest match. You can add or remove any tool in the next step.</p>
+      <Describe />
+      <div>
+        <h2>Or pick the closest role</h2>
+        <p className="muted">You can add or remove any tool in the next step.</p>
+      </div>
       <div className="roles" role="radiogroup" aria-label="Role">
         {catalog.profiles.map((profile) => {
           const count = resolveSelection(catalog, chooseProfile(config, profile.id)).items.length;

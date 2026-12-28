@@ -72,6 +72,9 @@ pre {
   outline-offset: 1px;
 }
 
+/* Focused by the app for screen readers. A heading is not a control, so it has no ring. */
+h1[tabindex='-1']:focus-visible { outline: none; }
+
 ::placeholder {
   color: var(--text-2);
   opacity: 1;
@@ -439,6 +442,14 @@ dialog::backdrop { background: #0000004d; }
 .role:has(input:focus-visible) { outline: 2px solid var(--text); outline-offset: 1px; }
 .role input::after { content: ''; position: absolute; inset: 0; }
 .role input:focus-visible { outline: none; }
+
+.describe { display: flex; flex-direction: column; gap: 12px; }
+summary { width: fit-content; cursor: default; }
+summary:hover { text-decoration: underline; }
+.numbered { display: flex; flex-direction: column; gap: 16px; margin: 12px 0 0; padding-left: 24px; }
+.numbered .field__label { display: block; }
+.proposal__evidence { overflow-wrap: anywhere; }
+.proposal h2 { margin-bottom: 8px; }
 
 .picker { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 24px; align-items: start; }
 .picker__nav { position: sticky; top: 0; display: flex; flex-direction: column; gap: 2px; }

@@ -14,6 +14,8 @@ export interface CatalogItem {
   kind: 'tool' | 'setting';
   name: string;
   description: string;
+  /** Other words people use for it. One that ends in `?` only suggests the item, without ticking it. */
+  aliases?: string[] | null;
   group: string;
   default: boolean;
   requiresAdmin?: boolean;
@@ -27,6 +29,8 @@ export interface CatalogProfile {
   id: string;
   name: string;
   description: string;
+  /** Words that point to this role. */
+  aliases?: string[] | null;
   components: string[];
   items?: string[] | null;
   excludeItems?: string[] | null;
