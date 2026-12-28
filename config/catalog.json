@@ -2326,7 +2326,7 @@
       "component": "agents-migrate",
       "kind": "setting",
       "name": "Share skills with Claude Code",
-      "description": "Links each skill in .agents\\skills into .claude\\skills. Existing skills are never replaced.",
+      "description": "Links each skill in .agents\\skills into .claude\\skills for Claude Code. Most other agents read .agents\\skills themselves. Existing skills are never replaced.",
       "group": "Shared instructions",
       "default": true,
       "requiresAdmin": false,

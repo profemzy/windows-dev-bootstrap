@@ -15,7 +15,7 @@ const EXPECTED = [
   /^scripts\/\d\d-[\w-]+\.ps1$/,
   /^config\/catalog\.json$/,
   /^config\/starship\.toml$/,
-  /^config\/agents\/AGENTS\.md$/,
+  /^config\/agents\/(?:AGENTS\.md|agents\.json)$/,
   /^config\/powershell\/profile\.ps1$/,
   /^config\/gitbash\/(?:init\.bash|inputrc|bashrc\.d\/\d\d-[\w-]+\.bash)$/,
 ];

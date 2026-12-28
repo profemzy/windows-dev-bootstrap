@@ -213,7 +213,7 @@ export const previewBackend: Backend = {
     file: agentsFile,
     agents: [
       { name: 'Claude Code', path: 'C:\\Users\\sample\\.claude\\CLAUDE.md', found: true, linked: true },
-      { name: 'Codex', path: 'C:\\Users\\sample\\.codex\\AGENTS.md', found: true, linked: false },
+      { name: 'Codex CLI', path: 'C:\\Users\\sample\\.codex\\AGENTS.md', found: true, linked: false },
       { name: 'Gemini CLI', path: 'C:\\Users\\sample\\.gemini\\GEMINI.md', found: false, linked: false },
     ],
   }),

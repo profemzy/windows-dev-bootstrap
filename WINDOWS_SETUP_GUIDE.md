@@ -99,6 +99,10 @@ Windows PowerShell 5.1 loads the profile only if its execution policy allows scr
 The `agents-migrate` component keeps shared instructions in `~\AGENTS.md` and points the AI coding agents you have
 installed to it. It adds a line to an existing instruction file and never replaces your content.
 
+It supports Claude Code, Codex CLI, GitHub Copilot CLI, Antigravity CLI, Gemini CLI, OpenCode, Qwen Code, Factory Droid,
+Kiro and Crush. An agent counts as installed if its command or settings folder exists. To add another, edit
+`config/agents/agents.json`.
+
 ## 9. Troubleshooting
 
 | Problem | What to do |
