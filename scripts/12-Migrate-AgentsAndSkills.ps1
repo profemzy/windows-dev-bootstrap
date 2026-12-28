@@ -1,243 +1,190 @@
 <#
 .SYNOPSIS
-    Wire central AGENTS.md and shared skills across native Windows 11 AI coding agents.
-
+    Shares one AGENTS.md and one skills folder between the AI coding agents on this PC.
 .DESCRIPTION
-    Configures a single-source-of-truth instruction and skill layout natively on Windows 11:
-      - Optionally extracts a user-supplied bundle (-BundlePath) containing AGENTS.md and .agents\skills\*.
-      - Wires thin wrappers pointing to %USERPROFILE%\AGENTS.md across:
-          * Claude Code: %USERPROFILE%\.claude\CLAUDE.md + %USERPROFILE%\.claude\skills\*
-          * Antigravity: %USERPROFILE%\.gemini\AGENTS.md
-          * OpenCode:    %USERPROFILE%\.config\opencode\opencode.json
-      - Places a sanitized %USERPROFILE%\.claude\settings.example.json template.
-      - Links every skill directory in %USERPROFILE%\.agents\skills\* into %USERPROFILE%\.claude\skills\*
-        and verifies SKILL.md resolves cleanly.
-    NEVER copies or overwrites real API keys or ~/.claude/settings.json.
+    Adds to existing instruction files and never replaces them. Never touches settings, keys or tokens.
 #>
-
-[CmdletBinding()]
-param(
-    [string]$BundlePath = '',
-    [switch]$Force,
-    [switch]$DryRun,
-    [switch]$NonInteractive
-)
+param([Parameter(Mandatory = $true)][PSCustomObject]$Context)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+. (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib/Common.ps1')
 
-$RepoRoot = Split-Path -Parent $PSScriptRoot
-. (Join-Path $RepoRoot 'lib\Common.ps1')
+$userHome = Get-UserHome
+$sharedFile = Join-Path $userHome 'AGENTS.md'
+$sharedSkills = Join-Path $userHome '.agents/skills'
+$claudeSkills = Join-Path $userHome '.claude/skills'
+$bundlePath = [string]$Context.Config.bundlePath
+# A bundle has to be opened to know whether it adds anything, so its items are never 'already present' at first.
+$pendingBundle = @{ File = ($bundlePath -ne '' -and $Context.Mode -ne 'audit'); Skills = ($bundlePath -ne '' -and $Context.Mode -ne 'audit') }
 
-$homeDir      = $env:USERPROFILE
-$agentsDir    = Join-Path $homeDir '.agents'
-$skillsDir    = Join-Path $agentsDir 'skills'
-$claudeDir    = Join-Path $homeDir '.claude'
-$claudeSkills = Join-Path $claudeDir 'skills'
-$geminiDir    = Join-Path $homeDir '.gemini'
-$opencodeDir  = Join-Path $homeDir '.config\opencode'
+# Which agents are supported, and the line that makes each one load the shared file. The app reads this list too.
+# Agents that cannot import another file are told in words to read it.
+$agents = @((Read-TextFile -Path (Join-Path $Context.RepoRoot 'config/agents/agents.json') | ConvertFrom-Json).agents)
 
-$tempExtract = $null
-try {
-    # ========================================================================
-    # 1. Optional: Extract and copy user-provided bundle contents (-BundlePath)
-    # ========================================================================
-    if (-not [string]::IsNullOrWhiteSpace($BundlePath)) {
-        if (-not (Test-Path -LiteralPath $BundlePath)) {
-            throw "Specified -BundlePath does not exist: $BundlePath"
-        }
-
-        $sourceDir = $BundlePath
-        if (Test-Path -LiteralPath $BundlePath -PathType Leaf) {
-            if ($DryRun) {
-                Write-LogDryRun "Would extract archive '$BundlePath' and restore AGENTS.md and .agents\skills into $homeDir"
-                $sourceDir = $null
-            } else {
-                $tempExtract = Join-Path $env:TEMP ("agent-migrate-" + [guid]::NewGuid().ToString('N'))
-                New-Item -ItemType Directory -Path $tempExtract -Force | Out-Null
-                Write-LogInfo "Extracting $BundlePath to $tempExtract..."
-                & tar.exe -xzf $BundlePath -C $tempExtract
-                if ($LASTEXITCODE -ne 0) {
-                    throw "Failed to extract $BundlePath using tar.exe."
-                }
-
-                $topEntries = @(Get-ChildItem -Path $tempExtract -Force)
-                if ($topEntries.Count -eq 1 -and $topEntries[0].PSIsContainer -and (Test-Path -LiteralPath (Join-Path $topEntries[0].FullName 'AGENTS.md'))) {
-                    $sourceDir = $topEntries[0].FullName
-                } else {
-                    $sourceDir = $tempExtract
-                }
-            }
-        }
-
-        if (-not [string]::IsNullOrWhiteSpace($sourceDir) -and (Test-Path -LiteralPath $sourceDir)) {
-            $srcAgentsMd = Join-Path $sourceDir 'AGENTS.md'
-            $dstAgentsMd = Join-Path $homeDir 'AGENTS.md'
-            if (Test-Path -LiteralPath $srcAgentsMd) {
-                if ($DryRun) {
-                    Write-LogDryRun "Would copy $srcAgentsMd -> $dstAgentsMd"
-                } else {
-                    Copy-Item -LiteralPath $srcAgentsMd -Destination $dstAgentsMd -Force
-                    Write-LogSuccess "Restored $dstAgentsMd"
-                }
-            }
-
-            $srcSkills = Join-Path $sourceDir '.agents\skills'
-            if (Test-Path -LiteralPath $srcSkills) {
-                if ($DryRun) {
-                    Write-LogDryRun "Would sync shared skills from $srcSkills -> $skillsDir"
-                } else {
-                    [void](New-DirectorySafe -Path $skillsDir)
-                    Copy-Item -Path (Join-Path $srcSkills '*') -Destination $skillsDir -Recurse -Force
-                    $restoredCount = @(Get-ChildItem -Path $skillsDir -Directory).Count
-                    Write-LogSuccess "Restored $restoredCount skill directories to $skillsDir"
-                }
-            }
-        }
-    } else {
-        Write-LogInfo "Wiring existing agent instructions and skills under $homeDir."
+function Get-LinkedPath {
+    # Follows symbolic links to the file they end at.
+    param([string]$Path)
+    for ($i = 0; $i -lt 10; $i++) {
+        $file = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+        if ($null -eq $file) { break }
+        $Path = $file.FullName
+        if ($file.LinkType -ne 'SymbolicLink') { break }
+        $target = [string]@($file.Target)[0]
+        if (-not [System.IO.Path]::IsPathRooted($target)) { $target = Join-Path (Split-Path -Parent $Path) $target }
+        $Path = [System.IO.Path]::GetFullPath($target)
     }
+    return $Path
+}
 
-    # ========================================================================
-    # 2. Wire single-source-of-truth wrappers (Claude Code, Antigravity, OpenCode)
-    # ========================================================================
-    [void](New-DirectorySafe -Path $agentsDir -DryRun:$DryRun)
-    [void](New-DirectorySafe -Path $skillsDir -DryRun:$DryRun)
-    [void](New-DirectorySafe -Path $claudeDir -DryRun:$DryRun)
-    [void](New-DirectorySafe -Path $claudeSkills -DryRun:$DryRun)
-    [void](New-DirectorySafe -Path $geminiDir -DryRun:$DryRun)
-    [void](New-DirectorySafe -Path $opencodeDir -DryRun:$DryRun)
-
-    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-
-    # 2a. Claude Code thin wrapper
-    $claudeMd = Join-Path $claudeDir 'CLAUDE.md'
-    if ($DryRun) {
-        Write-LogDryRun "Would write thin wrapper '@~/AGENTS.md' to $claudeMd"
-    } else {
-        [System.IO.File]::WriteAllText($claudeMd, "@~/AGENTS.md`n", $utf8NoBom)
-        Write-LogSuccess "Wired Claude Code wrapper: $claudeMd -> @~/AGENTS.md"
-    }
-
-    # Place sanitized example template if not already present
-    $repoClaudeEx = Join-Path $RepoRoot 'config\agents\claude-settings.example.json'
-    $dstClaudeEx  = Join-Path $claudeDir 'settings.example.json'
-    if ((Test-Path -LiteralPath $repoClaudeEx) -and -not (Test-Path -LiteralPath $dstClaudeEx)) {
-        if ($DryRun) {
-            Write-LogDryRun "Would place sanitized template at $dstClaudeEx"
-        } else {
-            Copy-Item -LiteralPath $repoClaudeEx -Destination $dstClaudeEx -Force
-        }
-    }
-
-    # 2b. Google Antigravity thin wrapper
-    $geminiMd = Join-Path $geminiDir 'AGENTS.md'
-    if ($DryRun) {
-        Write-LogDryRun "Would write thin wrapper '@[Central agent instructions](~/AGENTS.md)' to $geminiMd"
-    } else {
-        [System.IO.File]::WriteAllText($geminiMd, "@[Central agent instructions](~/AGENTS.md)`n", $utf8NoBom)
-        Write-LogSuccess "Wired Antigravity wrapper: $geminiMd -> ~/AGENTS.md"
-    }
-
-    # 2c. OpenCode config (non-destructive merge)
-    $opencodeJson = Join-Path $opencodeDir 'opencode.json'
-    if ($DryRun) {
-        Write-LogDryRun "Would ensure instructions=['~/AGENTS.md'] in $opencodeJson"
-    } else {
-        if (-not (Test-Path -LiteralPath $opencodeJson)) {
-            $repoOpencode = Join-Path $RepoRoot 'config\agents\opencode.json'
-            Copy-Item -LiteralPath $repoOpencode -Destination $opencodeJson -Force
-            Write-LogSuccess "Created OpenCode config: $opencodeJson"
-        } else {
-            try {
-                $ocData = [System.IO.File]::ReadAllText($opencodeJson) | ConvertFrom-Json
-                $instructions = @()
-                if ($ocData.PSObject.Properties.Name -contains 'instructions' -and $null -ne $ocData.instructions) {
-                    $instructions = @($ocData.instructions)
-                }
-                if ($instructions -notcontains '~/AGENTS.md') {
-                    $instructions += '~/AGENTS.md'
-                    $ocData | Add-Member -MemberType NoteProperty -Name 'instructions' -Value $instructions -Force
-                    [System.IO.File]::WriteAllText($opencodeJson, ($ocData | ConvertTo-Json -Depth 10), $utf8NoBom)
-                    Write-LogSuccess "Merged '~/AGENTS.md' into existing $opencodeJson"
-                } else {
-                    Write-LogInfo "OpenCode config $opencodeJson already loads '~/AGENTS.md'."
-                }
-            } catch {
-                Write-LogWarn "Could not parse existing $opencodeJson; leaving untouched."
-            }
-        }
-    }
-
-    # ========================================================================
-    # 3. Link every skill in ~/.agents/skills/* into ~/.claude/skills/*
-    #    Uses SymbolicLink (Developer Mode) with Directory Junction fallback
-    # ========================================================================
-    $skillDirs = @(Get-ChildItem -Path $skillsDir -Directory -ErrorAction SilentlyContinue | Sort-Object Name)
-    if ($skillDirs.Count -gt 0) {
-        if ($DryRun) {
-            Write-LogDryRun "Would link $($skillDirs.Count) skill(s) from $skillsDir into $claudeSkills and verify SKILL.md."
-        } else {
-            $linkedCount   = 0
-            $verifiedCount = 0
-            $brokenSkills  = @()
-
-            foreach ($skill in $skillDirs) {
-                $linkPath   = Join-Path $claudeSkills $skill.Name
-                $targetPath = $skill.FullName
-
-                if (Test-Path -LiteralPath $linkPath) {
-                    $item = Get-Item -LiteralPath $linkPath -Force
-                    $isReparse = ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0
-                    if ($isReparse) {
-                        $resolved = [string](@($item.Target) | Select-Object -First 1)
-                        if ($resolved.TrimEnd('\') -ine $targetPath.TrimEnd('\')) {
-                            $item.Delete()
-                            try {
-                                New-Item -ItemType SymbolicLink -Path $linkPath -Target $targetPath -ErrorAction Stop | Out-Null
-                            } catch {
-                                New-Item -ItemType Junction -Path $linkPath -Target $targetPath | Out-Null
-                            }
-                        }
-                    } elseif ($Force) {
-                        Remove-Item -LiteralPath $linkPath -Recurse -Force
-                        try {
-                            New-Item -ItemType SymbolicLink -Path $linkPath -Target $targetPath -ErrorAction Stop | Out-Null
-                        } catch {
-                            New-Item -ItemType Junction -Path $linkPath -Target $targetPath | Out-Null
-                        }
-                    } else {
-                        Write-LogWarn "Non-link directory exists at $linkPath; preserving (use -Force to replace with link)."
-                    }
-                } else {
-                    try {
-                        New-Item -ItemType SymbolicLink -Path $linkPath -Target $targetPath -ErrorAction Stop | Out-Null
-                    } catch {
-                        New-Item -ItemType Junction -Path $linkPath -Target $targetPath | Out-Null
-                    }
-                }
-
-                $linkedCount++
-                if (Test-Path -LiteralPath (Join-Path $linkPath 'SKILL.md')) {
-                    $verifiedCount++
-                } else {
-                    $brokenSkills += $skill.Name
-                }
-            }
-
-            Write-LogSuccess "Linked $linkedCount skill(s) into $claudeSkills; verified SKILL.md in $verifiedCount/$linkedCount."
-            if ($brokenSkills.Count -gt 0) {
-                Write-LogWarn "Skills missing SKILL.md after linking: $($brokenSkills -join ', ')"
-            }
-        }
-    } else {
-        Write-LogInfo "No skills found in $skillsDir yet. Add skill folders containing SKILL.md under $skillsDir and re-run to link them into Claude Code."
-    }
-} finally {
-    if ($tempExtract -and (Test-Path -LiteralPath $tempExtract)) {
-        Remove-Item -LiteralPath $tempExtract -Recurse -Force -ErrorAction SilentlyContinue
+function Get-PresentAgent {
+    foreach ($agent in $agents) {
+        $present = $false
+        foreach ($folder in @($agent.folders)) { $present = $present -or (Test-Path -LiteralPath (Join-Path $userHome $folder)) }
+        foreach ($command in @($agent.commands)) { $present = $present -or (Test-CommandExists -Name $command) }
+        if ($present) { $agent }
     }
 }
 
-Write-LogInfo "Security reminder: Configure your Claude/OpenCode API credentials locally (see $claudeDir\settings.example.json). Never commit real tokens."
-Write-LogSuccess "Shared agent instructions and skills wiring complete."
+function Test-AgentWired {
+    param([PSCustomObject]$Agent)
+    $path = Join-Path $userHome $Agent.file
+    $text = Read-TextFile -Path $path
+    if ($null -eq $text) { return $false }
+    # The same file under two names, by link or copy: an import would make it include itself.
+    if ((Get-LinkedPath -Path $path) -eq (Get-LinkedPath -Path $sharedFile)) { return $true }
+    if ($text.Trim() -and $text -ceq (Read-TextFile -Path $sharedFile)) { return $true }
+    foreach ($line in ($text -split '\r?\n')) {
+        if ($line.Trim() -eq $Agent.line) { return $true }
+    }
+    return $false
+}
+
+function Set-AgentWiring {
+    param([PSCustomObject]$Agent)
+    $path = Join-Path $userHome $Agent.file
+    $text = Read-TextFile -Path $path
+    $newline = "`n"
+    if ($text -match '\r\n') { $newline = "`r`n" }
+    $updated = $Agent.line + $newline
+    if ($text) { $updated = $text.TrimEnd("`r", "`n") + $newline + $newline + $updated }
+    [void](Write-TextFileIfChanged -Context $Context -Path $path -Content $updated)
+    Write-LogSuccess "$($Agent.name) now loads $sharedFile."
+}
+
+function Get-UnlinkedSkill {
+    if (-not (Test-Path -LiteralPath $sharedSkills)) { return }
+    foreach ($skill in (Get-ChildItem -LiteralPath $sharedSkills -Directory | Sort-Object -Property Name)) {
+        if (-not (Test-Path -LiteralPath (Join-Path $skill.FullName 'SKILL.md'))) { continue }
+        # Get-Item also sees a link whose target is gone, which Test-Path does not.
+        if ($null -eq (Get-Item -LiteralPath (Join-Path $claudeSkills $skill.Name) -Force -ErrorAction SilentlyContinue)) { $skill }
+    }
+}
+
+function Add-SkillLink {
+    param([System.IO.DirectoryInfo]$Skill)
+    $link = Join-Path $claudeSkills $Skill.Name
+    try {
+        [void](New-Item -ItemType SymbolicLink -Path $link -Target $Skill.FullName -ErrorAction Stop)
+    } catch {
+        # Symbolic links need Developer Mode or administrator rights; junctions need neither.
+        [void](New-Item -ItemType Junction -Path $link -Target $Skill.FullName -ErrorAction Stop)
+    }
+}
+
+function Expand-Bundle {
+    # The bundle's folder: itself, or a temporary copy that the caller removes.
+    if (-not $bundlePath) { return $null }
+    if (-not (Test-Path -LiteralPath $bundlePath)) { throw "The bundle '$bundlePath' does not exist." }
+    if (Test-Path -LiteralPath $bundlePath -PathType Container) { return [PSCustomObject]@{ Root = $bundlePath; Temporary = $null } }
+    $temporary = Join-Path ([System.IO.Path]::GetTempPath()) ('windev-bundle-' + [guid]::NewGuid().ToString('N'))
+    [void](New-Item -ItemType Directory -Path $temporary)
+    try {
+        if ($bundlePath -match '\.zip$') { Expand-Archive -LiteralPath $bundlePath -DestinationPath $temporary }
+        else { [void](Invoke-Native -FilePath 'tar' -ArgumentList @('-xf', $bundlePath, '-C', $temporary) -Quiet -AllowedExitCodes 0) }
+    } catch {
+        Remove-Item -LiteralPath $temporary -Recurse -Force
+        throw "Could not unpack '$bundlePath': $($_.Exception.Message)"
+    }
+    $root = $temporary
+    $entries = @(Get-ChildItem -LiteralPath $temporary -Force)
+    if ($entries.Count -eq 1 -and $entries[0].PSIsContainer -and $entries[0].Name -ne '.agents') { $root = $entries[0].FullName }
+    return [PSCustomObject]@{ Root = $root; Temporary = $temporary }
+}
+
+function Install-SharedFile {
+    $wanted = $null
+    $bundle = Expand-Bundle
+    if ($null -ne $bundle) {
+        try {
+            $wanted = Read-TextFile -Path (Join-Path $bundle.Root 'AGENTS.md')
+        } finally {
+            if ($bundle.Temporary) { Remove-Item -LiteralPath $bundle.Temporary -Recurse -Force }
+        }
+    }
+    $current = Read-TextFile -Path $sharedFile
+    if ($null -ne $current) {
+        if ($null -eq $wanted -or $wanted -ceq $current) { return (New-ItemResult -Status 'already-present') }
+        if (-not (Confirm-Action -Context $Context -Prompt "Replace $sharedFile with the one from the bundle? The current file is backed up.")) {
+            return (New-ItemResult -Status skipped -Message "Kept your $sharedFile, which differs from the bundle.")
+        }
+    }
+    if ($null -eq $wanted) { $wanted = Read-TextFile -Path (Join-Path $Context.RepoRoot 'config/agents/AGENTS.md') }
+    [void](Write-TextFileIfChanged -Context $Context -Path $sharedFile -Content $wanted)
+}
+
+function Install-SharedSkill {
+    [void](New-DirectoryIfMissing -Context $Context -Path $sharedSkills)
+    $bundle = Expand-Bundle
+    if ($null -ne $bundle) {
+        try {
+            $source = Join-Path $bundle.Root '.agents/skills'
+            if (Test-Path -LiteralPath $source) {
+                foreach ($skill in (Get-ChildItem -LiteralPath $source -Directory)) {
+                    $target = Join-Path $sharedSkills $skill.Name
+                    if (Test-Path -LiteralPath $target) { Write-LogInfo "Kept your existing skill '$($skill.Name)'."; continue }
+                    Copy-Item -LiteralPath $skill.FullName -Destination $target -Recurse
+                }
+            }
+        } finally {
+            if ($bundle.Temporary) { Remove-Item -LiteralPath $bundle.Temporary -Recurse -Force }
+        }
+    }
+    $pending = @(Get-UnlinkedSkill)
+    if ($pending.Count -gt 0) { [void](New-DirectoryIfMissing -Context $Context -Path $claudeSkills) }
+    foreach ($skill in $pending) { Add-SkillLink -Skill $skill }
+    return (New-ItemResult -Status installed -Message "Linked $($pending.Count) skill(s) from $sharedSkills.")
+}
+
+foreach ($item in $Context.Items) {
+    switch ($item.id) {
+        'agents-md' {
+            Invoke-CatalogItem -Context $Context -Item $item -Test {
+                (-not $pendingBundle.File) -and (Test-Path -LiteralPath $sharedFile)
+            } -Install {
+                Install-SharedFile
+                $pendingBundle.File = $false
+            }
+        }
+        'agents-wiring' {
+            Invoke-CatalogItem -Context $Context -Item $item -Test {
+                $present = @(Get-PresentAgent)
+                if ($present.Count -eq 0) { return (New-ItemResult -Status skipped -Message 'No supported AI agent was found on this PC.') }
+                @($present | Where-Object { -not (Test-AgentWired -Agent $_) }).Count -eq 0
+            } -Install {
+                foreach ($agent in @(Get-PresentAgent)) {
+                    if (-not (Test-AgentWired -Agent $agent)) { Set-AgentWiring -Agent $agent }
+                }
+            }
+        }
+        'agents-skills' {
+            Invoke-CatalogItem -Context $Context -Item $item -Test {
+                (-not $pendingBundle.Skills) -and (Test-Path -LiteralPath $sharedSkills) -and @(Get-UnlinkedSkill).Count -eq 0
+            } -Install {
+                Install-SharedSkill
+                $pendingBundle.Skills = $false
+            }
+        }
+        default { Invoke-CatalogItem -Context $Context -Item $item }
+    }
+}

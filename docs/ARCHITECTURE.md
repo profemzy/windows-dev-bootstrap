@@ -1,0 +1,225 @@
+# Architecture and contracts
+
+WinDev Bootstrap sets up a fresh Windows PC for developers, DevOps engineers and SREs.
+It has three layers, joined by the contracts in this document:
+
+1. **Catalog** (`config/catalog.json`): the single source of truth for components, items and profiles.
+2. **Engine** (`Install-All.ps1`, `lib/`, `scripts/`): reads the catalog and changes the machine.
+3. **Desktop app** (`desktop/`): renders the catalog, writes a config file, runs the engine, shows events.
+
+## Principles
+
+- **Generic.** No assumed drive letter, username, distro release, editor, cloud, container engine or AI agent.
+  Opinionated items are opt-in. Works on Windows 11 (any edition) and best-effort on Windows 10 22H2, x64 and ARM64.
+- **Works on a fresh PC.** Everything the engine runs must work in Windows PowerShell 5.1, since that is all a new PC has.
+  Keep `.ps1` files ASCII.
+- **Never destroy user data.** Back up any existing user file before changing it. Never replace a file the user wrote
+  when a managed block or merge will do. Re-running is safe and changes nothing when nothing needs to change.
+- **Tell the truth.** An item is `installed` only when that was verified. Failures are reported per item and
+  reach the exit code.
+- **A dry run changes nothing** and exits 0 on a healthy machine.
+
+## Catalog schema (`config/catalog.json`)
+
+```jsonc
+{
+  "schemaVersion": 1,
+  "components": [
+    {
+      "id": "shelltools",
+      "order": 3,
+      "name": "Shell & CLI tools",
+      "category": "Core",               // Core | Languages | DevOps & SRE | Editors & AI
+      "description": "One or two plain sentences.",
+      "script": "scripts/03-Install-ShellTools.ps1"
+    }
+  ],
+  "items": [
+    {
+      "id": "kubectl",                  // unique, [a-z0-9-]+
+      "component": "devops",
+      "kind": "tool",                   // tool | setting
+      "name": "kubectl",
+      "description": "Kubernetes command-line client.",
+      "group": "Kubernetes",            // heading within the component
+      "default": true,                  // selected when its component is selected
+      "requiresAdmin": false,
+      "check": { "command": "kubectl" },
+      "install": { "method": "winget", "id": "Kubernetes.kubectl" },
+      "homepage": "https://kubernetes.io/docs/reference/kubectl/",
+      "exclusiveGroup": null,           // optional: at most one selected item per value
+      "requires": [],                   // optional: item ids that are selected along with this one
+      "auth": null                      // optional: { "command": "gh auth login", "description": "..." }
+    }
+  ],
+  "profiles": [
+    {
+      "id": "devops",
+      "name": "DevOps Engineer",
+      "description": "...",
+      "components": ["windows", "shelltools"],
+      "items": ["terraform"],           // optional: extra items beyond component defaults
+      "excludeItems": []                // optional
+    }
+  ]
+}
+```
+
+`check` holds `command` (string) and/or `paths` (array; environment variables in `%VAR%` form).
+
+`install.method` is one of:
+
+| Method | Fields |
+|---|---|
+| `winget` | `id`, optional `source` (default `winget`), `scope`, `override` |
+| `github` | `repo`, `binary`, `assets` `{ "x64": regex, "arm64": regex }`, `checksums` (regex for the checksum asset) |
+| `script` | `url`, optional `fallback` (another install object) |
+| `npm` | `package` |
+| `builtin` | none; the component's script implements it (settings, WSL features, mise runtimes) |
+
+**Component ids:** `devdrive`, `windows`, `shelltools`, `shells`, `runtimes`, `git-clis`, `devops`, `sre`,
+`editors`, `ai-agents`, `wsl-docker-cli` (shown as "Containers & WSL"), `agents-migrate` (shown as
+"Shared AI agent instructions"; opt-in, in no profile).
+
+**Profile ids:** `minimal`, `dev`, `devops`, `sre`, `full`. The default is `dev`.
+
+### Resolving a selection
+
+1. Components come from `components` if non-empty, otherwise from the profile. Remove `skip`.
+2. Items are the `default: true` items of those components, plus the profile's `items`, minus its `excludeItems`
+   (the profile's lists apply only when the profile supplied the components).
+3. Add `includeItems`, remove `excludeItems`. An included item brings in its component.
+4. Add `requires` transitively. In an `exclusiveGroup`, an explicitly included item beats a default one;
+   two explicit ones are an error.
+
+Unknown ids are an error (exit 1). Components always run in catalog order. The engine (PowerShell) and the app
+(TypeScript) both implement this; both are tested against `tests/fixtures/selection-cases.json`:
+an array of `{ "name", "config", "expectComponents", "expectItems" }` (or `"expectError": true`), order-insensitive.
+Each case names the small catalog it uses in `catalog`, so editing the real one does not break the cases. They also
+settle the corners: `skip` drops the profile's extra items of that component, `excludeItems` beats `includeItems`, and
+`requires` beats `excludeItems`.
+
+## Config file
+
+Same shape in the CLI (`-ConfigFile path.json`) and in the app (import/export, and how it starts every run).
+All fields are optional; explicit CLI parameters override it. Unknown fields are ignored with a warning.
+
+```jsonc
+{
+  "schemaVersion": 1,
+  "profile": "dev",
+  "components": [],
+  "skip": [],
+  "includeItems": [],
+  "excludeItems": [],
+  "devDrive": "auto",          // auto | none | a drive letter
+  "projectsDir": "",           // empty: <dev drive>:\Projects, or %USERPROFILE%\Projects without one
+  "wslVersion": 2,
+  "distroName": "Ubuntu",
+  "nodeVersion": "lts",
+  "pythonVersion": "3.13",
+  "gitUserName": "",
+  "gitUserEmail": "",
+  "bundlePath": ""
+}
+```
+
+`dryRun` and `nonInteractive` are never stored; they are always switches.
+An explicit `-Profile` clears `components` read from the file. A relative `bundlePath` is relative to the config file
+that holds it, or to the current folder when given on the command line.
+A drive letter that does not exist is an error (exit 1).
+`devDrive: auto` uses the first real Dev Drive found, else behaves as `none`. With `none`, standalone binaries go to
+`%LOCALAPPDATA%\Programs\WinDevBootstrap\bin` and package caches are left where they are. An ordinary drive letter
+is accepted as a workspace. Cache variables the user already set are preserved.
+
+## Engine CLI
+
+`Install-All.ps1 [-Mode install|update|audit] [-ConfigFile] [-Profile] [-Components] [-Skip] [-IncludeItems]
+[-ExcludeItems] [-DevDrive] [-ProjectsDir] [-WslVersion] [-DistroName] [-NodeVersion] [-PythonVersion]
+[-GitUserName] [-GitUserEmail] [-BundlePath] [-DryRun] [-NonInteractive] [-Json] [-ListItems] [-Help]`
+
+- `install`: installs what is missing. `update`: upgrades selected items that are already installed.
+- `audit`: read-only. With `-Json`, stdout is exactly one JSON document (below) and nothing else.
+- Without admin rights the run continues; items with `requiresAdmin` are reported as `needs-admin`. It never blocks.
+- When a standard user elevates with another person's administrator account, the user profile, HKCU and PATH in that
+  process belong to the administrator. Items without `requiresAdmin` are then `skipped` with the reason (`unknown` in
+  an audit), and the rest run without touching user variables. If the engine cannot tell, it carries on as usual.
+- An audit runs the component scripts with `Mode` `audit` and `DryRun` set, so `-Test` blocks must be read-only.
+- Dry runs and audits never accept WinGet source agreements. What WinGet then refuses to say is `unknown`.
+- `-NonInteractive` takes each prompt's default.
+
+**Exit codes:** `0` success; `1` bad input or fatal error; `2` finished, but at least one item failed;
+`3010` success, restart required. A failure takes precedence over a restart.
+
+**Audit JSON:**
+
+```jsonc
+{
+  "schemaVersion": 1,
+  "system": {
+    "osName": "", "osVersion": "", "build": 26100, "architecture": "x64", "hostname": "", "username": "",
+    "isAdmin": false, "elevatedAsOtherUser": false, "powershellVersion": "", "wingetVersion": null,
+    "developerMode": false, "longPaths": false, "sshAgentRunning": false, "rebootPending": false,
+    "drives": [{ "letter": "C", "label": "", "fileSystem": "NTFS", "sizeGb": 0, "freeGb": 0,
+                 "isDevDrive": false, "isTrusted": false }],
+    "wsl": { "available": false, "distros": [{ "name": "", "state": "", "version": 2, "isDefault": true }] }
+  },
+  "items": [{ "id": "kubectl", "status": "installed", "version": null, "path": null }]
+}
+```
+
+Audit item `status` is `installed`, `missing` or `unknown`. A probe that fails gives `unknown`/`null`, never a guess.
+So the flags in `system`, `isDevDrive`, `isTrusted` and a distribution's `state` can be `null`.
+`elevatedAsOtherUser` is `true`, `false`, or `null` when Windows cannot say who is signed in.
+
+## Event protocol (engine to app)
+
+Active when `WINDEV_GUI_MODE=1`. The engine sets UTF-8 console output. Each event is one stdout line,
+`@@WINDEV_<TYPE>@@<compressed JSON>`; every other line is log text.
+
+| Type | Payload |
+|---|---|
+| `PLAN` | `{ components: [id], items: [{ id, component }], mode, dryRun }`, once, before any step |
+| `STEP_START` | `{ id, name, index, total }` |
+| `STEP_DONE` | `{ id, status }`, status `done`, `failed` or `skipped`, optional `message` |
+| `ITEM_START` | `{ id, component }` |
+| `ITEM_DONE` | `{ id, component, status, message }` |
+| `PROMPT` | `{ promptId, prompt, defaultYes }` |
+| `SUMMARY` | `{ exitCode, rebootRequired, counts: { <status>: n }, reportPath, logPath, backupDir }`, once, at the end |
+
+Item `status` is `installed`, `updated`, `already-present`, `planned` (dry run), `needs-admin`, `skipped` or `failed`.
+
+The app answers a prompt on stdin with `<promptId> y` or `<promptId> n`. Replies with another id are ignored.
+End of input answers **no**, never the default.
+
+## Files the engine writes
+
+Under `%LOCALAPPDATA%\WinDevBootstrap\`: `runs\<yyyyMMdd-HHmmss>\report.json` and `run.log`, and
+`backups\<yyyyMMdd-HHmmss>\` holding originals of changed user files with a `manifest.json` of
+`{ original, backup }`. Dry runs and audits write none of these.
+
+## Supply chain
+
+Prefer WinGet, which verifies hashes. GitHub binaries must be checked against the release's published checksum file;
+a missing or mismatched checksum fails the item. Vendor install scripts are used only when no WinGet package exists
+or as a declared fallback, always over HTTPS, and the log says so.
+
+## Adding a tool
+
+1. Find its exact WinGet id: `winget search <name>`, then `winget show --exact --id <id>`.
+2. Add an entry to `items` in `config/catalog.json`, next to its group. With the `winget`, `github` or `npm` method
+   no script change is needed, and the app picks it up from the catalog. Leave `default` as `false` unless almost
+   everyone who selects the component wants it.
+3. To put it in a role without making it a default, add its id to that profile's `items`.
+4. Run the tests: `pwsh -Command "Invoke-Pester ./tests"`. They check the catalog too.
+
+## Clarifications
+
+- **Audit:** component scripts run with `Mode = 'audit'` and `DryRun = true`, so `-Test` blocks must be read-only.
+  Fields that cannot be determined are `null`, including `isDevDrive` and a distro's `state`. Items that do not apply
+  to the PC are `unknown`.
+- **Precedence:** an explicit `-Profile` clears `components` saved in a config file.
+- **Selection:** `skip` also drops the profile's extra items from that component; `excludeItems` beats `includeItems`;
+  `requires` beats `excludeItems`. The fixtures use `tests/fixtures/selection-catalog.json`, not the real catalog.
+- **Bad input** emits `SUMMARY` with exit code 1 and no `PLAN`. A named drive that does not exist is bad input.
+- **Prompts:** `-NonInteractive` takes each prompt's default. End of input always answers no.

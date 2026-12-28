@@ -1,0 +1,11 @@
+# Git Bash cannot run scripts with CRLF line endings, and managed blocks should not differ between checkouts.
+* text=auto eol=lf
+
+*.bash text eol=lf
+*.ps1  text eol=lf
+
+*.png  binary
+*.ico  binary
+*.icns binary
+*.gif  binary
+*.jpg  binary

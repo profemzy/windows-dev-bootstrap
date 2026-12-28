@@ -1,23 +1,24 @@
 {
   "name": "windev-bootstrap-desktop",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
+  "license": "MIT",
   "type": "module",
-  "description": "Native Windows 11 Pro Developer / DevOps / SRE Bootstrapper Desktop App (Tauri v2)",
+  "description": "WinDev Bootstrap desktop app: set up a Windows PC for development, DevOps and SRE work",
   "scripts": {
     "stage:bootstrap": "node scripts/stage-bootstrap.mjs",
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "pnpm typecheck && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "tauri:dev": "pnpm stage:bootstrap && tauri dev",
-    "tauri:build": "pnpm stage:bootstrap && tauri build"
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.2.0",
-    "@tauri-apps/plugin-dialog": "^2.2.0",
     "@tauri-apps/plugin-opener": "^2.2.6",
-    "input-switch-polyfill": "^1.0.3",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
@@ -29,6 +30,7 @@
     "@types/react-dom": "^19.0.2",
     "@vitejs/plugin-react": "^4.3.4",
     "typescript": "^5.7.3",
-    "vite": "^6.0.7"
+    "vite": "^6.0.7",
+    "vitest": "^5.1.2"
   }
 }

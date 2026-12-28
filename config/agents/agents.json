@@ -1,0 +1,14 @@
+{
+  "agents": [
+    {"name": "Claude Code", "commands": ["claude"], "folders": [".claude"], "file": ".claude/CLAUDE.md", "line": "@~/AGENTS.md"},
+    {"name": "Codex CLI", "commands": ["codex"], "folders": [".codex"], "file": ".codex/AGENTS.md", "line": "Read and follow the shared instructions in ~/AGENTS.md before you start."},
+    {"name": "GitHub Copilot CLI", "commands": ["copilot"], "folders": [".copilot"], "file": ".copilot/copilot-instructions.md", "line": "Read and follow the shared instructions in ~/AGENTS.md before you start."},
+    {"name": "Antigravity CLI", "commands": ["agy"], "folders": [".gemini/antigravity-cli", ".gemini/config"], "file": ".gemini/AGENTS.md", "line": "@[Central agent instructions](~/AGENTS.md)"},
+    {"name": "Gemini CLI", "commands": ["gemini"], "folders": [".gemini"], "file": ".gemini/GEMINI.md", "line": "@../AGENTS.md"},
+    {"name": "OpenCode", "commands": ["opencode"], "folders": [".config/opencode"], "file": ".config/opencode/AGENTS.md", "line": "Read and follow the shared instructions in ~/AGENTS.md before you start."},
+    {"name": "Qwen Code", "commands": ["qwen"], "folders": [".qwen"], "file": ".qwen/QWEN.md", "line": "@../AGENTS.md"},
+    {"name": "Factory Droid", "commands": ["droid"], "folders": [".factory"], "file": ".factory/AGENTS.md", "line": "Read and follow the shared instructions in ~/AGENTS.md before you start."},
+    {"name": "Kiro", "commands": ["kiro", "kiro-cli"], "folders": [".kiro"], "file": ".kiro/steering/AGENTS.md", "line": "Read and follow the shared instructions in ~/AGENTS.md before you start."},
+    {"name": "Crush", "commands": ["crush"], "folders": [".config/crush"], "file": ".config/crush/CRUSH.md", "line": "Read and follow the shared instructions in ~/AGENTS.md before you start."}
+  ]
+}

@@ -1,248 +1,39 @@
-/* ============================================================================
- * Windows 11 Fluent Design 2 — Semantic Design Tokens
- * Uses CSS color-scheme + light-dark() with @media fallbacks.
- * ============================================================================ */
-
+/* Windows 11 colours, type and shapes. Every colour has a light and a dark value. */
 :root {
   color-scheme: light dark;
 
-  /* Raw Palette Primitives — Light */
-  --mica-base-light: #f3f5f9;
-  --mica-tint-a-light: rgba(0, 103, 192, 0.055);
-  --mica-tint-b-light: rgba(14, 116, 144, 0.04);
-  --surface-sidebar-light: rgba(243, 245, 249, 0.72);
-  --surface-card-light: rgba(255, 255, 255, 0.84);
-  --surface-card-hover-light: rgba(255, 255, 255, 0.96);
-  --surface-subtle-light: rgba(15, 23, 42, 0.035);
-  --surface-subtle-hover-light: rgba(15, 23, 42, 0.06);
-  --surface-input-light: rgba(255, 255, 255, 0.92);
-  --surface-dialog-light: #fbfcfe;
-  --surface-terminal-light: #151921;
+  --bg: light-dark(#f3f3f3, #202020);
+  --bg-layer: light-dark(#fbfbfb, #282828);
+  --bg-card: light-dark(#ffffff, #2d2d2d);
+  --bg-control: light-dark(#ffffff, #373737);
+  --bg-control-hover: light-dark(#f6f6f6, #3f3f3f);
+  --bg-subtle: light-dark(#0000000a, #ffffff0d);
+  --bg-subtle-hover: light-dark(#00000012, #ffffff17);
+  --bg-dialog: light-dark(#ffffff, #2b2b2b);
 
-  --border-subtle-light: rgba(15, 23, 42, 0.085);
-  --border-strong-light: rgba(15, 23, 42, 0.16);
-  --specular-top-light: rgba(255, 255, 255, 0.9);
+  --line: light-dark(#0000001a, #ffffff1a);
+  --line-strong: light-dark(#00000073, #ffffff8b);
 
-  --text-primary-light: #141923;
-  --text-secondary-light: #4b5565;
-  --text-tertiary-light: #6b7688;
+  --text: light-dark(#1b1b1b, #ffffff);
+  --text-2: light-dark(#5a5a5a, #c8c8c8);
 
-  --accent-light: #0067c0;
-  --accent-hover-light: #0058a6;
-  --accent-soft-light: rgba(0, 103, 192, 0.1);
-  --accent-text-light: #ffffff;
+  --accent: light-dark(#005fb8, #60cdff);
+  --accent-hover: light-dark(#1a6fbf, #5bbfec);
+  --accent-soft: light-dark(#005fb814, #60cdff1f);
+  --on-accent: light-dark(#ffffff, #000000);
 
-  --success-light: #0f7b0f;
-  --success-soft-light: rgba(15, 123, 15, 0.11);
-  --warning-light: #9d5d00;
-  --warning-soft-light: rgba(157, 93, 0, 0.12);
-  --danger-light: #c42b1c;
-  --danger-soft-light: rgba(196, 43, 28, 0.11);
-  --info-light: #096987;
-  --info-soft-light: rgba(9, 105, 135, 0.11);
+  --success: light-dark(#0f7b0f, #6ccb5f);
+  --success-soft: light-dark(#dff6dd, #393d1b);
+  --warning: light-dark(#835b00, #fce100);
+  --warning-soft: light-dark(#fff4ce, #433519);
+  --danger: light-dark(#c42b1c, #ff99a4);
+  --danger-soft: light-dark(#fde7e9, #442726);
+  --info-soft: light-dark(#f0f4f9, #30353a);
 
-  --scrollbar-thumb-light: #8a94a6;
-  --scrollbar-track-light: #e7ebf2;
+  --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, monospace;
 
-  /* Raw Palette Primitives — Dark */
-  --mica-base-dark: #191d24;
-  --mica-tint-a-dark: rgba(56, 189, 248, 0.065);
-  --mica-tint-b-dark: rgba(14, 165, 233, 0.045);
-  --surface-sidebar-dark: rgba(28, 33, 41, 0.78);
-  --surface-card-dark: rgba(38, 44, 54, 0.78);
-  --surface-card-hover-dark: rgba(45, 52, 64, 0.88);
-  --surface-subtle-dark: rgba(255, 255, 255, 0.045);
-  --surface-subtle-hover-dark: rgba(255, 255, 255, 0.08);
-  --surface-input-dark: rgba(24, 28, 35, 0.86);
-  --surface-dialog-dark: #222731;
-  --surface-terminal-dark: #10141b;
-
-  --border-subtle-dark: rgba(255, 255, 255, 0.085);
-  --border-strong-dark: rgba(255, 255, 255, 0.17);
-  --specular-top-dark: rgba(255, 255, 255, 0.07);
-
-  --text-primary-dark: #f2f5fa;
-  --text-secondary-dark: #b3bdcc;
-  --text-tertiary-dark: #8693a8;
-
-  --accent-dark: #60cdff;
-  --accent-hover-dark: #4ac2fa;
-  --accent-soft-dark: rgba(96, 205, 255, 0.14);
-  --accent-text-dark: #061c2c;
-
-  --success-dark: #6ccb5f;
-  --success-soft-dark: rgba(108, 203, 95, 0.14);
-  --warning-dark: #f8d24c;
-  --warning-soft-dark: rgba(248, 210, 76, 0.14);
-  --danger-dark: #ff8e99;
-  --danger-soft-dark: rgba(255, 142, 153, 0.15);
-  --info-dark: #7dd3fc;
-  --info-soft-dark: rgba(125, 211, 252, 0.14);
-
-  --scrollbar-thumb-dark: #626e82;
-  --scrollbar-track-dark: #1d222b;
-
-  /* Default (Light) fallback assignments before @media and light-dark() */
-  --mica-base: var(--mica-base-light);
-  --mica-tint-a: var(--mica-tint-a-light);
-  --mica-tint-b: var(--mica-tint-b-light);
-  --surface-sidebar: var(--surface-sidebar-light);
-  --surface-card: var(--surface-card-light);
-  --surface-card-hover: var(--surface-card-hover-light);
-  --surface-subtle: var(--surface-subtle-light);
-  --surface-subtle-hover: var(--surface-subtle-hover-light);
-  --surface-input: var(--surface-input-light);
-  --surface-dialog: var(--surface-dialog-light);
-  --surface-terminal: var(--surface-terminal-light);
-
-  --border-subtle: var(--border-subtle-light);
-  --border-strong: var(--border-strong-light);
-  --specular-top: var(--specular-top-light);
-
-  --text-primary: var(--text-primary-light);
-  --text-secondary: var(--text-secondary-light);
-  --text-tertiary: var(--text-tertiary-light);
-
-  --accent: var(--accent-light);
-  --accent-hover: var(--accent-hover-light);
-  --accent-soft: var(--accent-soft-light);
-  --accent-text: var(--accent-text-light);
-
-  --success: var(--success-light);
-  --success-soft: var(--success-soft-light);
-  --warning: var(--warning-light);
-  --warning-soft: var(--warning-soft-light);
-  --danger: var(--danger-light);
-  --danger-soft: var(--danger-soft-light);
-  --info: var(--info-light);
-  --info-soft: var(--info-soft-light);
-
-  --scrollbar-thumb: var(--scrollbar-thumb-light);
-  --scrollbar-track: var(--scrollbar-track-light);
-
-  /* Fallback for browsers without light-dark() */
-  @media (prefers-color-scheme: dark) {
-    --mica-base: var(--mica-base-dark);
-    --mica-tint-a: var(--mica-tint-a-dark);
-    --mica-tint-b: var(--mica-tint-b-dark);
-    --surface-sidebar: var(--surface-sidebar-dark);
-    --surface-card: var(--surface-card-dark);
-    --surface-card-hover: var(--surface-card-hover-dark);
-    --surface-subtle: var(--surface-subtle-dark);
-    --surface-subtle-hover: var(--surface-subtle-hover-dark);
-    --surface-input: var(--surface-input-dark);
-    --surface-dialog: var(--surface-dialog-dark);
-    --surface-terminal: var(--surface-terminal-dark);
-
-    --border-subtle: var(--border-subtle-dark);
-    --border-strong: var(--border-strong-dark);
-    --specular-top: var(--specular-top-dark);
-
-    --text-primary: var(--text-primary-dark);
-    --text-secondary: var(--text-secondary-dark);
-    --text-tertiary: var(--text-tertiary-dark);
-
-    --accent: var(--accent-dark);
-    --accent-hover: var(--accent-hover-dark);
-    --accent-soft: var(--accent-soft-dark);
-    --accent-text: var(--accent-text-dark);
-
-    --success: var(--success-dark);
-    --success-soft: var(--success-soft-dark);
-    --warning: var(--warning-dark);
-    --warning-soft: var(--warning-soft-dark);
-    --danger: var(--danger-dark);
-    --danger-soft: var(--danger-soft-dark);
-    --info: var(--info-dark);
-    --info-soft: var(--info-soft-dark);
-
-    --scrollbar-thumb: var(--scrollbar-thumb-dark);
-    --scrollbar-track: var(--scrollbar-track-dark);
-  }
-
-  /* Modern light-dark() bindings follow explicit <meta name="color-scheme"> overrides */
-  @supports (color: light-dark(white, black)) {
-    --mica-base: light-dark(var(--mica-base-light), var(--mica-base-dark));
-    --mica-tint-a: light-dark(var(--mica-tint-a-light), var(--mica-tint-a-dark));
-    --mica-tint-b: light-dark(var(--mica-tint-b-light), var(--mica-tint-b-dark));
-    --surface-sidebar: light-dark(var(--surface-sidebar-light), var(--surface-sidebar-dark));
-    --surface-card: light-dark(var(--surface-card-light), var(--surface-card-dark));
-    --surface-card-hover: light-dark(var(--surface-card-hover-light), var(--surface-card-hover-dark));
-    --surface-subtle: light-dark(var(--surface-subtle-light), var(--surface-subtle-dark));
-    --surface-subtle-hover: light-dark(var(--surface-subtle-hover-light), var(--surface-subtle-hover-dark));
-    --surface-input: light-dark(var(--surface-input-light), var(--surface-input-dark));
-    --surface-dialog: light-dark(var(--surface-dialog-light), var(--surface-dialog-dark));
-    --surface-terminal: light-dark(var(--surface-terminal-light), var(--surface-terminal-dark));
-
-    --border-subtle: light-dark(var(--border-subtle-light), var(--border-subtle-dark));
-    --border-strong: light-dark(var(--border-strong-light), var(--border-strong-dark));
-    --specular-top: light-dark(var(--specular-top-light), var(--specular-top-dark));
-
-    --text-primary: light-dark(var(--text-primary-light), var(--text-primary-dark));
-    --text-secondary: light-dark(var(--text-secondary-light), var(--text-secondary-dark));
-    --text-tertiary: light-dark(var(--text-tertiary-light), var(--text-tertiary-dark));
-
-    --accent: light-dark(var(--accent-light), var(--accent-dark));
-    --accent-hover: light-dark(var(--accent-hover-light), var(--accent-hover-dark));
-    --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
-    --accent-text: light-dark(var(--accent-text-light), var(--accent-text-dark));
-
-    --success: light-dark(var(--success-light), var(--success-dark));
-    --success-soft: light-dark(var(--success-soft-light), var(--success-soft-dark));
-    --warning: light-dark(var(--warning-light), var(--warning-dark));
-    --warning-soft: light-dark(var(--warning-soft-light), var(--warning-soft-dark));
-    --danger: light-dark(var(--danger-light), var(--danger-dark));
-    --danger-soft: light-dark(var(--danger-soft-light), var(--danger-soft-dark));
-    --info: light-dark(var(--info-light), var(--info-dark));
-    --info-soft: light-dark(var(--info-soft-light), var(--info-soft-dark));
-
-    --scrollbar-thumb: light-dark(var(--scrollbar-thumb-light), var(--scrollbar-thumb-dark));
-    --scrollbar-track: light-dark(var(--scrollbar-track-light), var(--scrollbar-track-dark));
-  }
-
-  /* Reflect <meta name="color-scheme"> override back onto :root */
-  &:has(> head > meta[name='color-scheme'][content='dark']) {
-    color-scheme: dark;
-  }
-  &:has(> head > meta[name='color-scheme'][content='light']) {
-    color-scheme: light;
-  }
-
-  /* Typography & Geometry */
-  --font-sans: 'Segoe UI Variable', 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Cascadia Code', ui-monospace, SFMono-Regular, Consolas, monospace;
-
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-pill: 999px;
-
-  --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.08);
-  --shadow-flyout: 0 14px 36px rgba(0, 0, 0, 0.24), 0 2px 8px rgba(0, 0, 0, 0.14);
-
-  --sidebar-width: 248px;
-  --transition-fast: 150ms cubic-bezier(0.2, 0, 0, 1);
-  --transition-smooth: 240ms cubic-bezier(0.2, 0, 0, 1);
-
-  accent-color: var(--accent);
-  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
-  scrollbar-width: thin;
-}
-
-@supports not (scrollbar-color: auto) {
-  :root,
-  .scroll-area {
-    scrollbar-width: auto;
-  }
-  ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-  }
-  ::-webkit-scrollbar-thumb {
-    background: var(--scrollbar-thumb);
-    border-radius: 5px;
-  }
-  ::-webkit-scrollbar-track {
-    background: var(--scrollbar-track);
-  }
+  --radius: 4px;
+  --radius-card: 8px;
 }
