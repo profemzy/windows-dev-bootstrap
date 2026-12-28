@@ -73,7 +73,12 @@ mod tests {
         assert!(take().is_none());
         // Runs start on one thread and end on another.
         std::thread::spawn(move || drop(first)).join().unwrap();
-        assert!(take().is_some());
+        // On Linux a program that another test is starting can hold a copy of the file for a moment.
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while take().is_none() {
+            assert!(std::time::Instant::now() < end, "free afterwards");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         #[cfg(not(windows))]
         let _ = std::fs::remove_file(std::env::temp_dir().join(format!("{name}.lock")));
     }

@@ -511,7 +511,12 @@ mod tests {
             .unwrap();
         assert!(run_lock(&name).is_err(), "held while the run lasts");
         assert!(runner.wait_idle(Duration::from_secs(5)));
-        assert!(run_lock(&name).is_ok(), "free afterwards");
+        // On Linux a program that another test is starting can hold a copy of the file for a moment.
+        let end = std::time::Instant::now() + Duration::from_secs(2);
+        while run_lock(&name).is_err() {
+            assert!(std::time::Instant::now() < end, "free afterwards");
+            std::thread::sleep(Duration::from_millis(5));
+        }
         let _ = std::fs::remove_file(std::env::temp_dir().join(format!("{name}.lock")));
     }
 
