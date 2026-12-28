@@ -1,10 +1,5 @@
-# ============================================================================
-# Starship Prompt Configuration - Windows 11 Developer / DevOps / SRE
-# ============================================================================
-# Shared across PowerShell 7 and Git Bash on native Windows 11.
-# Requires JetBrainsMono Nerd Font (or any Nerd Font) in Windows Terminal.
-# Managed by windows-dev-bootstrap (edit freely or override via dotfiles).
-# ============================================================================
+# Starship prompt for PowerShell and Git Bash. Icons need a Nerd Font in the terminal.
+# This file is yours: the bootstrap installs it once and never changes it again.
 
 "$schema" = 'https://starship.rs/config-schema.json'
 
@@ -129,7 +124,7 @@ format = 'on [$symbol($profile )(\($region\) )]($style)'
 [gcloud]
 symbol = "󱇶 "
 style = "bold blue"
-format = 'on [$symbol$account(@$domain)(\($project\))]($style) '
+format = 'on [$symbol$active(\($project\))]($style) '
 
 [azure]
 disabled = false

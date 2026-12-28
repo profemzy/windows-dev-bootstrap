@@ -1,4 +1,4 @@
-# Readline enhancements for Git Bash on Windows 11
+# Readline settings for Git Bash. Used only when you have no ~/.inputrc of your own.
 set completion-ignore-case on
 set completion-map-case on
 set show-all-if-ambiguous on

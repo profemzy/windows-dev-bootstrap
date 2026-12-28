@@ -1,193 +1,251 @@
-# ============================================================================
-# PowerShell 7 Profile - Native Windows 11 Pro Developer / DevOps / SRE
-# Managed by windows-dev-bootstrap (Native Windows First)
-# ============================================================================
+# WinDev Bootstrap: PowerShell profile. Works in PowerShell 7 and Windows PowerShell 5.1.
+#
+# This file is replaced when the bootstrap updates it. Put your own settings in profile.local.ps1
+# in the same folder: it is loaded last, so it wins, and it is never created, changed or removed.
+#
+# PATH is deliberately not touched here. It is stored once, in your user environment, so PowerShell,
+# Git Bash, Command Prompt and editors all resolve the same programs in the same order.
 
-# Ensure UTF-8 output for Starship, eza, git-delta, and CLI tools
-[Console]::InputEncoding  = [System.Text.UTF8Encoding]::new($false)
-[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-$OutputEncoding = [Console]::OutputEncoding
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingInvokeExpression', '', Justification = 'How Starship and zoxide are designed to be loaded')]
+param()
 
-# ============================================================================
-# PATH hygiene (idempotent)
-# ============================================================================
-function Add-SessionPathEntry {
-    param([string]$PathEntry)
-    if ([string]::IsNullOrWhiteSpace($PathEntry)) { return }
-    if (-not (Test-Path -LiteralPath $PathEntry)) { return }
-    $parts = $env:Path -split ';'
-    if ($parts -notcontains $PathEntry) {
-        $env:Path = "$PathEntry;$env:Path"
+# Do nothing for 'pwsh -Command ...' and 'pwsh -File ...', so scripts start fast and see plain PowerShell.
+$windevArgs = @([Environment]::GetCommandLineArgs() | Select-Object -Skip 1)
+if (($windevArgs -match '^-(c|command|f|file|e|ec|encodedcommand|noni\w*)$') -and -not ($windevArgs -match '^-noe')) {
+    Remove-Variable -Name windevArgs
+    return
+}
+Remove-Variable -Name windevArgs
+
+# Icons and non-English text need UTF-8. There is no console to configure in some hosts.
+try {
+    [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
+    [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+    $OutputEncoding = [Console]::OutputEncoding
+} catch {
+    Write-Debug "Console encoding left as it was: $_"
+}
+
+function Test-WindevCommand {
+    param([string]$Name)
+    return ($null -ne (Get-Command -Name $Name -CommandType Application -ErrorAction Ignore))
+}
+
+# Defines a shorthand only when the program behind it exists and the name is free, so nothing you or
+# PowerShell already defined (gl and gp, for example) changes meaning.
+function Set-WindevShorthand {
+    param([string]$Name, [string]$Program, [scriptblock]$Body)
+    if (-not (Test-WindevCommand $Program)) { return }
+    if (Get-Command -Name $Name -ErrorAction Ignore) { return }
+    if ($Body) { Set-Item -Path "Function:global:$Name" -Value $Body }
+    else { Set-Alias -Name $Name -Value $Program -Scope Global }
+}
+
+# Asking a program for its shell integration costs a process start every time. Keep the answer until
+# the program changes.
+function Get-WindevToolInit {
+    param([string]$Program, [string[]]$Arguments)
+    $command = Get-Command -Name $Program -CommandType Application -ErrorAction Ignore | Select-Object -First 1
+    if (-not $command) { return $null }
+    $file = Get-Item -LiteralPath $command.Source -ErrorAction Ignore
+    if ($file -and $file.LinkType -and $file.Target) {
+        $target = Get-Item -LiteralPath @($file.Target)[0] -ErrorAction Ignore
+        if ($target) { $file = $target }
     }
-}
-
-$devDriveRoot = if ($env:DEV_DRIVE_ROOT) { $env:DEV_DRIVE_ROOT } else { 'D:' }
-
-Add-SessionPathEntry (Join-Path $env:USERPROFILE '.local\bin')
-Add-SessionPathEntry (Join-Path $env:USERPROFILE '.bun\bin')
-Add-SessionPathEntry (Join-Path $env:USERPROFILE '.opencode\bin')
-if ($env:MISE_DATA_DIR) {
-    Add-SessionPathEntry (Join-Path $env:MISE_DATA_DIR 'shims')
-} else {
-    Add-SessionPathEntry (Join-Path $env:LOCALAPPDATA 'mise\shims')
-}
-if ($env:CARGO_HOME) {
-    Add-SessionPathEntry (Join-Path $env:CARGO_HOME 'bin')
-} else {
-    Add-SessionPathEntry (Join-Path $env:USERPROFILE '.cargo\bin')
-}
-if ($env:GOPATH) {
-    Add-SessionPathEntry (Join-Path $env:GOPATH 'bin')
-} else {
-    Add-SessionPathEntry (Join-Path $env:USERPROFILE 'go\bin')
-}
-Add-SessionPathEntry (Join-Path $devDriveRoot 'Tools\bin')
-Add-SessionPathEntry 'C:\Program Files\Wireshark'
-Add-SessionPathEntry 'C:\Program Files (x86)\Nmap'
-
-# Default editor
-if (Get-Command nvim -ErrorAction SilentlyContinue) {
-    if (-not $env:EDITOR) { $env:EDITOR = 'nvim' }
-    if (-not $env:VISUAL) { $env:VISUAL = 'nvim' }
-}
-
-# ============================================================================
-# PSReadLine predictive history & ergonomic editing
-# ============================================================================
-if (Get-Module -ListAvailable -Name PSReadLine) {
-    Import-Module PSReadLine -ErrorAction SilentlyContinue
+    if (-not $file) { return $null }
+    $stamp = "# $($command.Source)|$($file.LastWriteTimeUtc.Ticks)|$($file.Length)|$($Arguments -join ' ')"
+    $base = $env:LOCALAPPDATA
+    if (-not $base) { $base = [System.IO.Path]::GetTempPath() }
+    $cache = [System.IO.Path]::Combine($base, 'WinDevBootstrap', 'cache', "$Program-ps$($PSVersionTable.PSVersion.Major).ps1")
+    if (Test-Path -LiteralPath $cache) {
+        $text = [System.IO.File]::ReadAllText($cache)
+        if ($text.StartsWith("$stamp`n")) { return $text }
+    }
+    $text = (& $command.Source @Arguments | Out-String)
+    if ($LASTEXITCODE -ne 0 -or -not $text.Trim()) { return $null }
+    $text = "$stamp`n$text"
     try {
-        Set-PSReadLineOption -EditMode Windows
-        Set-PSReadLineOption -HistoryNoDuplicates:$true
-        Set-PSReadLineOption -HistorySearchCursorMovesToEnd:$true
-        Set-PSReadLineOption -MaximumHistoryCount 50000
-        Set-PSReadLineOption -BellStyle None
-        Set-PSReadLineOption -PredictionSource HistoryAndPlugin -ErrorAction SilentlyContinue
-        Set-PSReadLineOption -PredictionViewStyle ListView -ErrorAction SilentlyContinue
-        Set-PSReadLineKeyHandler -Key UpArrow -Function HistorySearchBackward
-        Set-PSReadLineKeyHandler -Key DownArrow -Function HistorySearchForward
-        Set-PSReadLineKeyHandler -Key Tab -Function MenuComplete
+        [void][System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($cache))
+        [System.IO.File]::WriteAllText($cache, $text, (New-Object System.Text.UTF8Encoding($false)))
     } catch {
-        try { Set-PSReadLineOption -PredictionSource History -ErrorAction SilentlyContinue } catch { }
+        Write-Debug "Not cached: $_"
     }
+    return $text
 }
 
-# ============================================================================
-# Modern CLI integrations (mise, zoxide, fzf, starship)
-# ============================================================================
-if ((Get-Command mise -ErrorAction SilentlyContinue) -and $PSVersionTable.PSVersion.Major -ge 7) {
-    try {
-        (& mise activate pwsh) | Out-String | Invoke-Expression
-    } catch { }
+# --- Prompt and navigation --------------------------------------------------------------------------------
+# zoxide wraps the prompt function, so it must come after Starship replaces it.
+# mise needs nothing here: its shims are on PATH. For its [env] support, add this to profile.local.ps1:
+#   mise activate pwsh | Out-String | Invoke-Expression
+if ($env:TERM -ne 'dumb') {
+    $windevInit = Get-WindevToolInit -Program 'starship' -Arguments @('init', 'powershell', '--print-full-init')
+    if ($windevInit) { Invoke-Expression $windevInit }
+}
+$windevInit = Get-WindevToolInit -Program 'zoxide' -Arguments @('init', 'powershell')
+if ($windevInit) { Invoke-Expression $windevInit }
+Remove-Variable -Name windevInit
+
+# --- Line editing -----------------------------------------------------------------------------------------
+if (Get-Module -Name PSReadLine) {
+    # One at a time: the version that comes with Windows PowerShell lacks some of these.
+    foreach ($windevOption in @(
+            @{ HistoryNoDuplicates = $true }
+            @{ HistorySearchCursorMovesToEnd = $true }
+            @{ MaximumHistoryCount = 50000 }
+            @{ BellStyle = 'None' }
+            @{ PredictionSource = 'HistoryAndPlugin' }
+        )) {
+        try { Set-PSReadLineOption @windevOption -ErrorAction Stop } catch { Write-Debug "PSReadLine: $_" }
+    }
+    Remove-Variable -Name windevOption
+    Set-PSReadLineKeyHandler -Key UpArrow -Function HistorySearchBackward
+    Set-PSReadLineKeyHandler -Key DownArrow -Function HistorySearchForward
+    Set-PSReadLineKeyHandler -Key Tab -Function MenuComplete
 }
 
-if (Get-Command zoxide -ErrorAction SilentlyContinue) {
-    try {
-        Invoke-Expression (& { (zoxide init powershell | Out-String) })
-    } catch { }
-}
+# --- fzf: Ctrl+R history, Ctrl+T files, Alt+C directories --------------------------------------------------
+if (Test-WindevCommand 'fzf') {
+    if ((Test-WindevCommand 'fd') -and -not $env:FZF_DEFAULT_COMMAND) {
+        $env:FZF_DEFAULT_COMMAND = 'fd --type f --strip-cwd-prefix --hidden --exclude .git'
+    }
 
-if (Get-Command fd -ErrorAction SilentlyContinue) {
-    $env:FZF_DEFAULT_COMMAND = 'fd --type f --strip-cwd-prefix --hidden --follow --exclude .git'
-    $env:FZF_CTRL_T_COMMAND  = $env:FZF_DEFAULT_COMMAND
-    $env:FZF_ALT_C_COMMAND   = 'fd --type d --strip-cwd-prefix --hidden --follow --exclude .git'
-}
+    function Select-WindevHistory {
+        $seen = @{}
+        $history = @([Microsoft.PowerShell.PSConsoleReadLine]::GetHistoryItems())
+        $lines = for ($i = $history.Count - 1; $i -ge 0; $i--) {
+            $line = $history[$i].CommandLine
+            $key = $line -replace '\s*\r?\n\s*', ' '
+            if ($key -and -not $seen.ContainsKey($key)) { $seen[$key] = $line; $key }
+        }
+        $choice = $lines | fzf --height 40% --reverse --scheme=history --query "$args" | Select-Object -First 1
+        if ($choice) { return $seen[$choice] }
+    }
 
-if ((Get-Command starship -ErrorAction SilentlyContinue) -and $env:TERM -ne 'dumb') {
-    if (-not $env:STARSHIP_CONFIG) {
-        $starshipCandidate = Join-Path $env:USERPROFILE '.config\starship.toml'
-        if (Test-Path -LiteralPath $starshipCandidate) {
-            $env:STARSHIP_CONFIG = $starshipCandidate
+    function Select-WindevPath {
+        param([string]$Type)
+        if (Test-WindevCommand 'fd') {
+            $choice = fd --type $Type --strip-cwd-prefix --hidden --exclude .git | fzf --height 40% --reverse
+        } else {
+            $found = Get-ChildItem -Recurse -Name -Directory:($Type -eq 'd') -File:($Type -eq 'f') -ErrorAction Ignore
+            $choice = $found | fzf --height 40% --reverse
+        }
+        return ($choice | Select-Object -First 1)
+    }
+
+    if (Get-Module -Name PSReadLine) {
+        Set-PSReadLineKeyHandler -Key Ctrl+r -BriefDescription 'fzf history' -ScriptBlock {
+            $line = $null; $cursor = 0
+            [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line, [ref]$cursor)
+            $choice = Select-WindevHistory $line
+            [Microsoft.PowerShell.PSConsoleReadLine]::InvokePrompt()
+            if ($choice) { [Microsoft.PowerShell.PSConsoleReadLine]::Replace(0, $line.Length, $choice) }
+        }
+        Set-PSReadLineKeyHandler -Key Ctrl+t -BriefDescription 'fzf files' -ScriptBlock {
+            $choice = Select-WindevPath -Type f
+            [Microsoft.PowerShell.PSConsoleReadLine]::InvokePrompt()
+            if ($choice) {
+                if ($choice -match "[\s']") { $choice = "'" + $choice.Replace("'", "''") + "'" }
+                [Microsoft.PowerShell.PSConsoleReadLine]::Insert($choice)
+            }
+        }
+        Set-PSReadLineKeyHandler -Key Alt+c -BriefDescription 'fzf directories' -ScriptBlock {
+            $choice = Select-WindevPath -Type d
+            if ($choice) { Set-Location -LiteralPath $choice }
+            [Microsoft.PowerShell.PSConsoleReadLine]::InvokePrompt()
         }
     }
-    Invoke-Expression (& starship init powershell)
 }
 
-# ============================================================================
-# Developer, Git, Docker, Kubernetes, Terraform, and SRE helpers
-# ============================================================================
-if (Get-Command eza -ErrorAction SilentlyContinue) {
-    function ll { eza -lh --git --group-directories-first --icons=auto @args }
-    function la { eza -lah --git --group-directories-first --icons=auto @args }
-    function lt { eza --tree --level=2 --icons=auto @args }
-} else {
-    function ll { Get-ChildItem -Force @args }
-    function la { Get-ChildItem -Force @args }
-}
-
-function gs  { git status -sb @args }
-function gd  { git diff @args }
-function gds { git diff --staged @args }
-function gl  { git log --oneline --graph --decorate -n 20 @args }
-
-if (Get-Command lazygit -ErrorAction SilentlyContinue) {
-    Set-Alias -Name lg -Value lazygit -Scope Global
-}
-if (Get-Command lazydocker -ErrorAction SilentlyContinue) {
-    Set-Alias -Name ld -Value lazydocker -Scope Global
-}
-
-function d   { docker @args }
-function dc  { docker compose @args }
-function dps { docker ps --format "table {{.Names}}`t{{.Image}}`t{{.Status}}`t{{.Ports}}" @args }
-
-if (Get-Command kubectl -ErrorAction SilentlyContinue) {
-    Set-Alias -Name k -Value kubectl -Scope Global
-    function kgp { kubectl get pods @args }
-    function kgs { kubectl get svc @args }
-    function kgn { kubectl get nodes -o wide @args }
-    function kga { kubectl get all @args }
-}
-if (Get-Command kubectx -ErrorAction SilentlyContinue) {
-    Set-Alias -Name kctx -Value kubectx -Scope Global
-}
-if (Get-Command kubens -ErrorAction SilentlyContinue) {
-    Set-Alias -Name kns -Value kubens -Scope Global
-}
-if (Get-Command terraform -ErrorAction SilentlyContinue) {
-    Set-Alias -Name tf -Value terraform -Scope Global
-}
-
-# Native Windows SRE conveniences (Trippy replaces mtr, doggo replaces dig)
-if (Get-Command trip -ErrorAction SilentlyContinue) {
-    Set-Alias -Name mtr -Value trip -Scope Global
-}
-if (Get-Command doggo -ErrorAction SilentlyContinue) {
-    Set-Alias -Name dig -Value doggo -Scope Global
-}
-
-# ============================================================================
-# Linux & Bash Utilities via WSL 2 (Ubuntu-26.04: ansible, rsync, bash scripts)
-# ============================================================================
-function Invoke-WslTool {
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory = $true)][string]$Tool,
-        [Parameter(ValueFromRemainingArguments = $true)][string[]]$ToolArgs
-    )
-
-    if (-not (Get-Command wsl -ErrorAction SilentlyContinue)) {
-        Write-Error "wsl.exe not found. Run 11-Setup-DockerCli-WSL.ps1 to enable WSL 2."
-        return
+# --- Tab completion ---------------------------------------------------------------------------------------
+# These programs all answer the same hidden '__complete' command, so one completer serves them all and
+# nothing runs until you press Tab.
+$windevCompleter = {
+    param($wordToComplete, $commandAst, $cursorPosition)
+    $words = @($commandAst.CommandElements | Where-Object { $_.Extent.EndOffset -lt $cursorPosition } | ForEach-Object { $_.Extent.Text })
+    $program = $words[0]
+    $arguments = @('__complete') + @($words | Select-Object -Skip 1)
+    # Windows PowerShell and PowerShell before 7.3 drop empty arguments.
+    $last = $wordToComplete
+    if (-not $last -and $PSVersionTable.PSVersion -lt [version]'7.3') { $last = '""' }
+    $lines = @(& $program @arguments $last 2>$null)
+    if ($lines.Count -lt 2 -or $lines[-1] -notmatch '^:(\d+)$') { return }
+    # 1 is an error; 8 and 16 ask for file names, which PowerShell offers when nothing is returned.
+    if ([int]$Matches[1] -band 25) { return }
+    # For '--output=' the program answers 'json', without the flag.
+    $prefix = ''
+    if ($wordToComplete -match '^--[^=]+=') { $prefix = $Matches[0] }
+    foreach ($line in $lines[0..($lines.Count - 2)]) {
+        $value, $help = $line -split "`t", 2
+        if ($prefix -and $value -and $value -notlike "$prefix*") { $value = "$prefix$value" }
+        if (-not $value -or $value -like '_activeHelp_*' -or $value -notlike "$wordToComplete*") { continue }
+        if (-not $help) { $help = $value }
+        $text = $value
+        if ($text -match '[\s''"`$;&|(){}<>@#]') { $text = "'" + $text.Replace("'", "''") + "'" }
+        [System.Management.Automation.CompletionResult]::new($text, $value, 'ParameterValue', $help)
     }
+}
+Register-ArgumentCompleter -Native -ScriptBlock $windevCompleter -CommandName @(
+    'kubectl', 'k', 'helm', 'kustomize', 'k9s', 'stern', 'kind', 'k3d', 'minikube', 'argocd', 'flux', 'eksctl',
+    'docker', 'podman', 'gh', 'glab', 'trivy', 'cosign', 'syft', 'grype', 'gitleaks', 'hcloud', 'doctl', 'rclone')
+Remove-Variable -Name windevCompleter
 
-    $distro = if ($env:WINDEV_WSL_DISTRO) { $env:WINDEV_WSL_DISTRO } else { 'Ubuntu-26.04' }
-    & wsl -d $distro -- $Tool @ToolArgs
+if (Test-WindevCommand 'winget') {
+    Register-ArgumentCompleter -Native -CommandName winget -ScriptBlock {
+        param($wordToComplete, $commandAst, $cursorPosition)
+        $word = $wordToComplete.Replace('"', '""')
+        $line = $commandAst.ToString().Replace('"', '""')
+        winget complete --word="$word" --commandline "$line" --position $cursorPosition | ForEach-Object {
+            [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
+        }
+    }
 }
 
-function ansible          { Invoke-WslTool -Tool 'ansible'          @args }
-function ansible-playbook { Invoke-WslTool -Tool 'ansible-playbook' @args }
-function ansible-galaxy   { Invoke-WslTool -Tool 'ansible-galaxy'   @args }
-function ansible-vault    { Invoke-WslTool -Tool 'ansible-vault'    @args }
-function ansible-lint     { Invoke-WslTool -Tool 'ansible-lint'     @args }
-function rsync            { Invoke-WslTool -Tool 'rsync'            @args }
+# --- Shorthands -------------------------------------------------------------------------------------------
+Set-WindevShorthand ll eza { eza -l --git --group-directories-first --icons=auto @args }
+Set-WindevShorthand la eza { eza -la --git --group-directories-first --icons=auto @args }
+Set-WindevShorthand lt eza { eza --tree --level=2 --icons=auto @args }
 
-# Navigation & utilities
-function dev   { Set-Location (Join-Path $devDriveRoot 'Projects') }
-function tools { Set-Location (Join-Path $devDriveRoot 'Tools') }
-function ..    { Set-Location .. }
-function ...   { Set-Location ..\.. }
-function which {
-    param([Parameter(Mandatory = $true)][string]$Command)
-    Get-Command $Command -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+Set-WindevShorthand gs git { git status -sb @args }
+Set-WindevShorthand gd git { git diff @args }
+Set-WindevShorthand gds git { git diff --staged @args }
+Set-WindevShorthand glog git { git log --oneline --graph --decorate -n 20 @args }
+Set-WindevShorthand lg lazygit
+Set-WindevShorthand lzd lazydocker
+
+Set-WindevShorthand d docker
+Set-WindevShorthand dc docker { docker compose @args }
+Set-WindevShorthand dps docker { docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}' @args }
+
+Set-WindevShorthand k kubectl
+Set-WindevShorthand kgp kubectl { kubectl get pods @args }
+Set-WindevShorthand kgs kubectl { kubectl get services @args }
+Set-WindevShorthand kgn kubectl { kubectl get nodes -o wide @args }
+Set-WindevShorthand kctx kubectx
+Set-WindevShorthand kns kubens
+Set-WindevShorthand tf terraform
+
+if (-not (Get-Command -Name which -ErrorAction Ignore)) {
+    function global:which {
+        param([Parameter(Mandatory = $true)][string]$Name)
+        Get-Command -Name $Name -ErrorAction Ignore | ForEach-Object { if ($_.Source) { $_.Source } else { $_.Definition } }
+    }
 }
+
+if ($env:WINDEV_PROJECTS -and -not (Get-Command -Name proj -ErrorAction Ignore)) {
+    function global:proj { Set-Location -LiteralPath $env:WINDEV_PROJECTS }
+}
+
+# --- Linux tools in WSL -----------------------------------------------------------------------------------
+# WINDEV_WSL_DISTRO is set when the bootstrap installs these tools in a distribution.
+# $args rather than declared parameters: '-i' and '-v' belong to the tool, not to PowerShell.
+# '--exec' skips the Linux shell, so arguments arrive exactly as given.
+if ($env:WINDEV_WSL_DISTRO -and (Test-WindevCommand 'wsl')) {
+    foreach ($windevTool in @('ansible', 'ansible-playbook', 'ansible-galaxy', 'ansible-vault', 'ansible-inventory', 'ansible-doc', 'rsync')) {
+        if (Get-Command -Name $windevTool -ErrorAction Ignore) { continue }
+        Set-Item -Path "Function:global:$windevTool" -Value ([scriptblock]::Create("wsl.exe --distribution `$env:WINDEV_WSL_DISTRO --exec $windevTool @args"))
+    }
+    Remove-Variable -Name windevTool
+}
+
+# --- Your own settings ------------------------------------------------------------------------------------
+if (Test-Path -LiteralPath "$PSScriptRoot/profile.local.ps1") { . "$PSScriptRoot/profile.local.ps1" }
