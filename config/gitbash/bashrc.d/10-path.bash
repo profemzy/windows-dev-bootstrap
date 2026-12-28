@@ -33,7 +33,11 @@ fi
 _win_path_prepend "$_dev_drive_unix/Tools/bin"
 _win_path_prepend "$HOME/.bun/bin"
 _win_path_prepend "$HOME/.opencode/bin"
-_win_path_prepend "$HOME/AppData/Local/mise/shims"
+if [ -n "${MISE_DATA_DIR:-}" ] && command -v cygpath &>/dev/null; then
+    _win_path_prepend "$(cygpath -u "${MISE_DATA_DIR}")/shims"
+else
+    _win_path_prepend "$HOME/AppData/Local/mise/shims"
+fi
 _win_path_prepend "$HOME/.local/bin"
 
 unset -f _win_path_prepend

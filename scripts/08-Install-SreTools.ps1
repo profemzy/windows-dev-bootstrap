@@ -12,7 +12,7 @@
       - doggo (native Windows DNS CLI from mr-karan/doggo replacing dig)
     Notes:
       - iperf3 portable Windows binaries can optionally be dropped into D:\Tools\bin.
-      - Ansible and rsync run with zero virtualization via WSL 1 helpers (11-Setup-DockerCli-WSL.ps1).
+      - Ansible and rsync run via minimal WSL 2 Ubuntu-26.04 helpers (11-Setup-DockerCli-WSL.ps1).
       - Windows Terminal native splits replace tmux (Alt+Shift+D, Alt+Shift+-, Alt+Shift++).
 #>
 
@@ -29,8 +29,14 @@ $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $RepoRoot 'lib\Common.ps1')
 
-$letter   = Normalize-DriveLetter -Drive $DevDrive
-$toolsBin = "${letter}:\Tools\bin"
+$letter    = Normalize-DriveLetter -Drive $DevDrive
+$driveRoot = "${letter}:\"
+if (Test-Path -LiteralPath $driveRoot) {
+    $toolsBin = "${letter}:\Tools\bin"
+} else {
+    $toolsBin = Join-Path $env:LOCALAPPDATA 'Programs\WinDevBootstrap\bin'
+    Write-LogWarn "Dev Drive $driveRoot not found; placing standalone SRE binaries in $toolsBin instead."
+}
 [void](New-DirectorySafe -Path $toolsBin -DryRun:$DryRun)
 [void](Ensure-UserPathEntry -Entry $toolsBin -DryRun:$DryRun)
 

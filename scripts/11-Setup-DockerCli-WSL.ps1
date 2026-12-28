@@ -69,14 +69,14 @@ if (-not $SkipWsl) {
     } elseif (-not (Test-IsAdmin)) {
         Write-LogWarn "Administrator privileges are required to enable Microsoft-Windows-Subsystem-Linux. Re-run in elevated PowerShell."
     } else {
-        # Enable Microsoft-Windows-Subsystem-Linux (pure syscall translation for WSL 1, no Hyper-V!)
+        # Enable Microsoft-Windows-Subsystem-Linux
         $wslFeature = Get-WindowsOptionalFeature -Online -FeatureName 'Microsoft-Windows-Subsystem-Linux' -ErrorAction SilentlyContinue
         if ($null -eq $wslFeature) {
             Write-LogWarn "Windows optional feature 'Microsoft-Windows-Subsystem-Linux' was not found."
         } elseif ($wslFeature.State -eq 'Enabled') {
             Write-LogSuccess "Microsoft-Windows-Subsystem-Linux is already enabled."
         } else {
-            Write-LogInfo "Enabling Microsoft-Windows-Subsystem-Linux (zero virtualization)..."
+            Write-LogInfo "Enabling Microsoft-Windows-Subsystem-Linux..."
             $res = Enable-WindowsOptionalFeature -Online -FeatureName 'Microsoft-Windows-Subsystem-Linux' -NoRestart
             if ($res.RestartNeeded) {
                 $rebootNeeded = $true
@@ -112,9 +112,35 @@ if (-not $SkipWsl) {
                 Write-LogInfo "Installing '$DistroName' (--no-launch) for lightweight Linux utilities (ansible, rsync, ssh, bash)..."
                 & wsl --install -d $DistroName --version $WslVersion --no-launch
                 if ($WslVersion -eq 1) {
-                    Write-LogInfo "Ensure '$DistroName' runs in WSL 1 (zero-VM) mode after initial user creation: wsl --set-version $DistroName 1"
+                    Write-LogInfo "Ensure '$DistroName' runs in WSL 1 mode after initial user creation: wsl --set-version $DistroName 1"
                 }
             }
+        }
+    }
+
+    # Record distro name so PowerShell & Git Bash wrappers target the chosen distro
+    [void](Set-UserEnvVar -Name 'WINDEV_WSL_DISTRO' -Value $DistroName -DryRun:$DryRun)
+
+    # Create recommended zero-duplication %USERPROFILE%\.wslconfig if not already present (WSL 2)
+    if ($WslVersion -eq 2) {
+        $wslConfigPath = Join-Path $env:USERPROFILE '.wslconfig'
+        if (Test-Path -LiteralPath $wslConfigPath) {
+            Write-LogInfo "Existing $wslConfigPath found; preserving user configuration."
+        } elseif ($DryRun) {
+            Write-LogDryRun "Would create recommended mirrored-networking WSL 2 config at $wslConfigPath"
+        } else {
+            $wslConfigBody = @"
+[wsl2]
+networkingMode=mirrored
+dnsTunneling=true
+autoProxy=true
+
+[experimental]
+autoMemoryReclaim=gradual
+"@
+            $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+            [System.IO.File]::WriteAllText($wslConfigPath, $wslConfigBody, $utf8NoBom)
+            Write-LogSuccess "Created recommended WSL 2 config at $wslConfigPath"
         }
     }
 

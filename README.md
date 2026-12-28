@@ -15,7 +15,26 @@ See [`WINDOWS_SETUP_GUIDE.md`](WINDOWS_SETUP_GUIDE.md) for the complete end-to-e
 - **Full Native Windows DevOps & SRE Parity:** Includes native `kubectx`, `kubens`, `stern`, `kubeseal`, `kubectl`, `helm`, `k9s`, `kustomize`, `argocd`, `flux`, `terraform`, `aws`, `gcloud`, `az`, `age`, `sops`, `trivy`, `httpie`, `lazydocker`, `neovim`, plus native SRE tools (**Sysinternals Suite**, **Wireshark/tshark**, **Nmap/Ncat**, **Trippy**, **doggo**, **WireGuard**).
 - **Native GPUI Editor, AI Agents & Shared Instructions:** Installs **Zed**, **Claude Code**, **Google Antigravity (`agy`)**, and **OpenCode**, and wires a single-source-of-truth `~/AGENTS.md` and `~/.agents/skills/` layout across all three agents (`scripts/12-Migrate-AgentsAndSkills.ps1`).
 
-## Quick Start
+## Windows 11 Desktop App (Tauri v2)
+
+Prefer a guided GUI over running scripts manually? **WinDev Bootstrap** (`desktop/`) is a lightweight native Windows 11 desktop app built with **Tauri v2 (Rust + React/TypeScript)** using built-in WebView2 and Windows 11 Fluent Design 2 styling. It embeds and drives the exact same `Install-All.ps1`, `lib/`, `scripts/`, and `config/` files so CLI and GUI stay 100% in sync:
+
+- **System Preflight & Audit:** Scans Windows 11 core flags (Developer Mode, Long Paths, `ssh-agent`, WinGet), fixed drives & ReFS Dev Drive trust, WSL 2 distros, and all 55+ native CLI tools before making any changes.
+- **Profile & Granular Component Picker:** Pick a profile (`minimal`, `dev`, `devops`/`sre`, `full`) or toggle individual steps, configure Dev Drive letter, WSL 2 distro, Node/Python versions, and migration bundle, and preview the exact equivalent PowerShell CLI command.
+- **Real-Time Runner:** Stream live searchable logs, track per-step progress, respond to interactive PowerShell prompts in native modal dialogs, cancel cleanly, and export logs.
+- **Post-Install Setup Hub:** Visual `.wslconfig` generator & editor, remote Docker SSH context manager (`docker context create/use/rm`), central `~/AGENTS.md` editor + shared skills link verifier, and interactive Windows Terminal auth launcher.
+
+### Build or Run the Desktop App on Windows 11
+
+```powershell
+# Prerequisites: Node.js 22+, pnpm, Rust (MSVC) — or download the prebuilt .exe/.msi from GitHub Actions artifacts
+cd desktop
+pnpm install
+pnpm tauri:dev      # Run desktop app in development mode
+pnpm tauri:build    # Produce NSIS .exe and WiX .msi installers in desktop/src-tauri/target/release/bundle/
+```
+
+## Quick Start (PowerShell CLI)
 
 Run from an **elevated PowerShell** window:
 
@@ -31,7 +50,8 @@ Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
 # Run DevOps / SRE profile non-interactively
 .\Install-All.ps1 -Profile sre -DevDrive D -NonInteractive
 
-# Skip specific components
+# Run an explicit subset of components or skip specific ones
+.\Install-All.ps1 -Components devdrive,windows,shelltools,shells -DevDrive D
 .\Install-All.ps1 -Profile full -Skip editors,wsl-docker-cli
 ```
 
@@ -89,11 +109,18 @@ Copy `%USERPROFILE%\.claude\settings.example.json` to `%USERPROFILE%\.claude\set
 ```text
 windows-dev-bootstrap/
 ├── WINDOWS_SETUP_GUIDE.md             # End-to-end setup and verification guide
-├── README.md                          # Quick start, profile matrix, and reference
+├── README.md                          # Quick start, desktop app guide, profile matrix, and reference
 ├── Install-All.ps1                    # Main profile-aware orchestrator
-├── .gitignore                         # Ignores bundles, backups, and secrets
+├── .gitignore                         # Ignores bundles, backups, secrets, and desktop build artifacts
+├── .github/
+│   └── workflows/
+│       └── build-desktop.yml          # Automated Windows 11 .exe (NSIS) & .msi (WiX) builds
+├── desktop/                           # Native Windows 11 Desktop App (Tauri v2 + React/TypeScript)
+│   ├── src/                           # Windows 11 Fluent 2 UI (Preflight, Configure, Runner, Hub, Settings)
+│   ├── src-tauri/                     # Rust backend (system audit, streaming runner, WSL/Docker/Agents IPC)
+│   └── scripts/stage-bootstrap.mjs    # Embeds Install-All.ps1, lib/, scripts/, and config/ into app bundle
 ├── lib/
-│   └── Common.ps1                     # Shared logging, WinGet, Dev Drive, PATH, and managed block helpers
+│   └── Common.ps1                     # Shared logging, WinGet, Dev Drive, PATH, GUI bridge, and managed blocks
 ├── scripts/
 │   ├── 01-Setup-DevDrive.ps1
 │   ├── 02-Configure-Windows.ps1

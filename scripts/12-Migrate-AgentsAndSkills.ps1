@@ -190,16 +190,24 @@ try {
                     $item = Get-Item -LiteralPath $linkPath -Force
                     $isReparse = ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0
                     if ($isReparse) {
-                        $resolved = $item.Target
-                        if ($resolved -ine $targetPath) {
+                        $resolved = [string](@($item.Target) | Select-Object -First 1)
+                        if ($resolved.TrimEnd('\') -ine $targetPath.TrimEnd('\')) {
                             $item.Delete()
-                            New-Item -ItemType Junction -Path $linkPath -Target $targetPath | Out-Null
+                            try {
+                                New-Item -ItemType SymbolicLink -Path $linkPath -Target $targetPath -ErrorAction Stop | Out-Null
+                            } catch {
+                                New-Item -ItemType Junction -Path $linkPath -Target $targetPath | Out-Null
+                            }
                         }
                     } elseif ($Force) {
                         Remove-Item -LiteralPath $linkPath -Recurse -Force
-                        New-Item -ItemType Junction -Path $linkPath -Target $targetPath | Out-Null
+                        try {
+                            New-Item -ItemType SymbolicLink -Path $linkPath -Target $targetPath -ErrorAction Stop | Out-Null
+                        } catch {
+                            New-Item -ItemType Junction -Path $linkPath -Target $targetPath | Out-Null
+                        }
                     } else {
-                        Write-LogWarn "Non-link directory exists at $linkPath; preserving (use -Force to replace with junction)."
+                        Write-LogWarn "Non-link directory exists at $linkPath; preserving (use -Force to replace with link)."
                     }
                 } else {
                     try {

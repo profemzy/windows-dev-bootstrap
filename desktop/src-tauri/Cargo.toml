@@ -1,0 +1,23 @@
+[package]
+name = "windev-bootstrap"
+version = "1.0.0"
+description = "Native Windows 11 Pro Developer / DevOps / SRE Bootstrapper"
+authors = ["profemzy"]
+edition = "2021"
+
+[lib]
+name = "windev_bootstrap_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["process", "io-util", "sync", "time", "rt-multi-thread", "macros"] }
+chrono = { version = "0.4", features = ["serde"] }
+dirs = "5"

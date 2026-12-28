@@ -26,7 +26,13 @@ $RepoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $RepoRoot 'lib\Common.ps1')
 
 $letter   = Normalize-DriveLetter -Drive $DevDrive
-$toolsBin = "${letter}:\Tools\bin"
+$driveRoot = "${letter}:\"
+if (Test-Path -LiteralPath $driveRoot) {
+    $toolsBin = "${letter}:\Tools\bin"
+} else {
+    $toolsBin = Join-Path $env:LOCALAPPDATA 'Programs\WinDevBootstrap\bin'
+    Write-LogWarn "Dev Drive $driveRoot not found; placing standalone DevOps binaries in $toolsBin instead."
+}
 [void](New-DirectorySafe -Path $toolsBin -DryRun:$DryRun)
 [void](Ensure-UserPathEntry -Entry $toolsBin -DryRun:$DryRun)
 

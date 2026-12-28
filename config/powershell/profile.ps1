@@ -1,6 +1,6 @@
 # ============================================================================
 # PowerShell 7 Profile - Native Windows 11 Pro Developer / DevOps / SRE
-# Managed by windows-dev-bootstrap (Native Windows - Zero Virtualization)
+# Managed by windows-dev-bootstrap (Native Windows First)
 # ============================================================================
 
 # Ensure UTF-8 output for Starship, eza, git-delta, and CLI tools
@@ -171,7 +171,8 @@ function Invoke-WslTool {
         return
     }
 
-    & wsl -d Ubuntu-26.04 -- $Tool @ToolArgs
+    $distro = if ($env:WINDEV_WSL_DISTRO) { $env:WINDEV_WSL_DISTRO } else { 'Ubuntu-26.04' }
+    & wsl -d $distro -- $Tool @ToolArgs
 }
 
 function ansible          { Invoke-WslTool -Tool 'ansible'          @args }
