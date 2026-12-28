@@ -1,0 +1,96 @@
+import type { RunOptions } from '../core/command';
+import type { SetupConfig } from '../core/config';
+import type { RunEvent } from '../core/run';
+
+export interface Startup {
+  version: string;
+  isWindows: boolean;
+  isAdmin: boolean;
+  /** How long Windows had been running when the app started. */
+  uptimeMs: number;
+  user: string;
+  /** Set when another user started the app before it was elevated. */
+  previousUser: string | null;
+  /** True right after restarting as administrator. */
+  resumed: boolean;
+  draft: unknown;
+}
+
+export interface Source {
+  root: string | null;
+  custom: boolean;
+  catalog: unknown;
+  error: string | null;
+}
+
+export interface UserFile {
+  path: string;
+  exists: boolean;
+  content: string;
+  /** Why the file cannot be read. It must not be saved over. */
+  error: string | null;
+}
+
+export interface DockerContext {
+  name: string;
+  description: string;
+  endpoint: string;
+  current: boolean;
+}
+
+export interface SshKey {
+  file: string;
+  kind: string;
+  comment: string;
+  publicKey: string;
+}
+
+export interface AgentsOverview {
+  file: UserFile;
+  agents: { name: string; path: string; found: boolean; linked: boolean }[];
+}
+
+/** What may run in a terminal. The commands themselves are looked up in Rust. */
+export type TerminalAction =
+  | { kind: 'signIn'; itemId: string; values: Record<string, string> }
+  | { kind: 'createSshKey'; comment: string }
+  | { kind: 'openDistro'; name: string };
+
+/** Everything the app can ask of the system. Implemented by the desktop app and by the browser preview. */
+export interface Backend {
+  startup(): Promise<Startup>;
+  saveDraft(draft: unknown): Promise<void>;
+  /** False when the user declined. */
+  restartAsAdmin(draft: unknown): Promise<boolean>;
+  setTheme(theme: 'light' | 'dark' | null): Promise<void>;
+
+  loadCatalog(): Promise<Source>;
+  chooseScriptFolder(): Promise<Source | null>;
+  useBuiltInScripts(): Promise<Source>;
+  audit(): Promise<unknown>;
+
+  startRun(config: SetupConfig, options: RunOptions): Promise<void>;
+  /** Replays the current or last run, then follows it. */
+  followRun(onEvents: (events: RunEvent[]) => void): Promise<void>;
+  answerPrompt(promptId: string, accepted: boolean): Promise<void>;
+  stopRun(): Promise<void>;
+  openRunFile(file: 'log' | 'report' | 'backups'): Promise<void>;
+
+  importSetup(): Promise<string | null>;
+  exportSetup(config: SetupConfig): Promise<string | null>;
+  pickPath(pick: 'projectsFolder' | 'bundle'): Promise<string | null>;
+  openUrl(url: string): Promise<void>;
+
+  openTerminal(action: TerminalAction): Promise<void>;
+  sshKeys(): Promise<SshKey[]>;
+  readWslConfig(): Promise<UserFile>;
+  saveWslConfig(content: string, expected: string): Promise<UserFile>;
+  restartWsl(): Promise<void>;
+  /** Null when Docker is not installed. */
+  dockerContexts(): Promise<DockerContext[] | null>;
+  createDockerContext(name: string, host: string, description: string, activate: boolean): Promise<void>;
+  useDockerContext(name: string): Promise<void>;
+  removeDockerContext(name: string): Promise<void>;
+  agents(): Promise<AgentsOverview>;
+  saveAgentsFile(content: string, expected: string): Promise<AgentsOverview>;
+}

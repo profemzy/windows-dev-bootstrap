@@ -1,4 +1,4 @@
 /// <reference types="vite/client" />
 
-declare module 'input-switch-polyfill';
-declare module 'input-switch-polyfill/input-switch-polyfill.css';
+/** True in the browser preview, false in the desktop app. */
+declare const __PREVIEW__: boolean;

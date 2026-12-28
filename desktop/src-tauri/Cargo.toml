@@ -1,23 +1,35 @@
+[workspace]
+members = [".", "core"]
+default-members = [".", "core"]
+resolver = "2"
+
 [package]
 name = "windev-bootstrap"
-version = "1.0.0"
-description = "Native Windows 11 Pro Developer / DevOps / SRE Bootstrapper"
+version = "2.0.0"
+description = "Set up a Windows PC for development, DevOps and SRE work"
 authors = ["profemzy"]
 edition = "2021"
 
 [lib]
 name = "windev_bootstrap_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
+# The tests are in core. A test program of this crate would lack the manifest that Tauri needs on Windows.
+test = false
+doctest = false
+
+[[bin]]
+name = "windev-bootstrap"
+path = "src/main.rs"
+test = false
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+windev-core = { path = "core" }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["process", "io-util", "sync", "time", "rt-multi-thread", "macros"] }
-chrono = { version = "0.4", features = ["serde"] }
-dirs = "5"
