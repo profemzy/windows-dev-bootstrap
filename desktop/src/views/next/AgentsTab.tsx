@@ -31,7 +31,7 @@ export function AgentsTab() {
         <section className="stack stack--tight">
           <h2>Agents on this PC</h2>
           {found.length === 0 ? (
-            <p className="muted">No agent has been used on this PC yet.</p>
+            <p className="muted">No supported agent was found on this PC.</p>
           ) : (
             <ul className="card card--flush list">
               {found.map((agent) => (

@@ -162,6 +162,23 @@ Describe 'Component scripts and the files in a home folder' {
             Get-Snapshot | Should -BeExactly $first
         }
 
+        It 'connects every agent in the list that is on this PC, and no other' {
+            [void](New-TestFile 'AGENTS.md' "# My rules`n")
+            $agents = @((Read-TextFile (Join-Path $RepoRoot 'config/agents/agents.json') | ConvertFrom-Json).agents)
+            $agents.Count | Should -BeGreaterThan 5
+            Mock Test-CommandExists { $false }
+            $absent = $agents[-1]
+            foreach ($agent in $agents) {
+                if ($agent.name -ne $absent.name) { [void](New-Item -ItemType Directory -Force -Path (Join-Path $folder $agent.folders[0])) }
+            }
+            [void](Invoke-Component '12-Migrate-AgentsAndSkills.ps1' 'agents-wiring')
+            foreach ($agent in $agents) {
+                $expected = "$($agent.line)`n"
+                if ($agent.name -eq $absent.name) { $expected = $null }
+                Read-TextFile (Join-Path $folder $agent.file) | Should -BeExactly $expected -Because $agent.name
+            }
+        }
+
         It 'leaves a CLAUDE.md that is a symbolic link to AGENTS.md alone' {
             $shared = New-TestFile 'AGENTS.md' "# My rules`n"
             [void](New-Item -ItemType Directory -Path (Join-Path $folder '.claude'))

@@ -444,12 +444,16 @@ async fn remove_docker_context(name: String) -> Result<()> {
 }
 
 #[tauri::command]
-async fn agents_overview() -> Result<agents::Agents> {
-    blocking(|| Ok(agents::overview(&files::home()?))).await
+async fn agents_overview(app: AppHandle) -> Result<agents::Agents> {
+    blocking(move || agents::overview(&files::home()?, &engine_root(&app)?)).await
 }
 
 #[tauri::command]
-async fn save_agents_file(content: String, expected: String) -> Result<agents::Agents> {
+async fn save_agents_file(
+    app: AppHandle,
+    content: String,
+    expected: String,
+) -> Result<agents::Agents> {
     blocking(move || {
         let home = files::home()?;
         files::save_user_file(
@@ -458,7 +462,7 @@ async fn save_agents_file(content: String, expected: String) -> Result<agents::A
             &expected,
             &files::data_dir()?.join("backups"),
         )?;
-        Ok(agents::overview(&home))
+        agents::overview(&home, &engine_root(&app)?)
     })
     .await
 }

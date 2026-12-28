@@ -18,15 +18,9 @@ $bundlePath = [string]$Context.Config.bundlePath
 # A bundle has to be opened to know whether it adds anything, so its items are never 'already present' at first.
 $pendingBundle = @{ File = ($bundlePath -ne '' -and $Context.Mode -ne 'audit'); Skills = ($bundlePath -ne '' -and $Context.Mode -ne 'audit') }
 
-# How each agent is pointed at the shared file. Claude Code and Gemini CLI can import another file;
-# the others are told in words to read it.
-$pointer = 'Read and follow the shared instructions in ~/AGENTS.md before you start.'
-$agents = @(
-    @{ Name = 'Claude Code'; Command = 'claude'; Folder = '.claude'; File = 'CLAUDE.md'; Line = '@~/AGENTS.md' }
-    @{ Name = 'Gemini CLI and Antigravity'; Command = 'gemini', 'agy'; Folder = '.gemini'; File = 'GEMINI.md'; Line = '@../AGENTS.md' }
-    @{ Name = 'Codex CLI'; Command = 'codex'; Folder = '.codex'; File = 'AGENTS.md'; Line = $pointer }
-    @{ Name = 'OpenCode'; Command = 'opencode'; Folder = '.config/opencode'; File = 'AGENTS.md'; Line = $pointer }
-)
+# Which agents are supported, and the line that makes each one load the shared file. The app reads this list too.
+# Agents that cannot import another file are told in words to read it.
+$agents = @((Read-TextFile -Path (Join-Path $Context.RepoRoot 'config/agents/agents.json') | ConvertFrom-Json).agents)
 
 function Get-LinkedPath {
     # Follows symbolic links to the file they end at.
@@ -45,36 +39,37 @@ function Get-LinkedPath {
 
 function Get-PresentAgent {
     foreach ($agent in $agents) {
-        $present = Test-Path -LiteralPath (Join-Path $userHome $agent.Folder)
-        foreach ($command in @($agent.Command)) { $present = $present -or (Test-CommandExists -Name $command) }
+        $present = $false
+        foreach ($folder in @($agent.folders)) { $present = $present -or (Test-Path -LiteralPath (Join-Path $userHome $folder)) }
+        foreach ($command in @($agent.commands)) { $present = $present -or (Test-CommandExists -Name $command) }
         if ($present) { $agent }
     }
 }
 
 function Test-AgentWired {
-    param([hashtable]$Agent)
-    $path = Join-Path (Join-Path $userHome $Agent.Folder) $Agent.File
+    param([PSCustomObject]$Agent)
+    $path = Join-Path $userHome $Agent.file
     $text = Read-TextFile -Path $path
     if ($null -eq $text) { return $false }
     # The same file under two names, by link or copy: an import would make it include itself.
     if ((Get-LinkedPath -Path $path) -eq (Get-LinkedPath -Path $sharedFile)) { return $true }
     if ($text.Trim() -and $text -ceq (Read-TextFile -Path $sharedFile)) { return $true }
     foreach ($line in ($text -split '\r?\n')) {
-        if ($line.Trim() -eq $Agent.Line) { return $true }
+        if ($line.Trim() -eq $Agent.line) { return $true }
     }
     return $false
 }
 
 function Set-AgentWiring {
-    param([hashtable]$Agent)
-    $path = Join-Path (Join-Path $userHome $Agent.Folder) $Agent.File
+    param([PSCustomObject]$Agent)
+    $path = Join-Path $userHome $Agent.file
     $text = Read-TextFile -Path $path
     $newline = "`n"
     if ($text -match '\r\n') { $newline = "`r`n" }
-    $updated = $Agent.Line + $newline
+    $updated = $Agent.line + $newline
     if ($text) { $updated = $text.TrimEnd("`r", "`n") + $newline + $newline + $updated }
     [void](Write-TextFileIfChanged -Context $Context -Path $path -Content $updated)
-    Write-LogSuccess "$($Agent.Name) now loads $sharedFile."
+    Write-LogSuccess "$($Agent.name) now loads $sharedFile."
 }
 
 function Get-UnlinkedSkill {
