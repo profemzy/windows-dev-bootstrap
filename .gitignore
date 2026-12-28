@@ -1,0 +1,39 @@
+# Migration bundles and archives (may contain personal workspace metadata)
+*.tar.gz
+*.tgz
+*.zip
+*.sha256
+agent-migration-bundle*
+
+# Local backups and staging directories
+backups/
+staging/
+tmp/
+.scratch/
+
+# Secrets, tokens, and local overrides (NEVER commit real credentials)
+.env
+.env.*
+!.env.example
+*.local.json
+settings.json
+!claude-settings.example.json
+!*.example.json
+credentials.json
+auth.json
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+kubeconfig
+*.kubeconfig
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.swp
+*.swo
