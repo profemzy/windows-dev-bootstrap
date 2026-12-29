@@ -4080,7 +4080,7 @@ dependencies = [
 
 [[package]]
 name = "wackops"
-version = "2.1.1"
+version = "2.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4094,7 +4094,7 @@ dependencies = [
 
 [[package]]
 name = "wackops-core"
-version = "2.1.1"
+version = "2.2.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
