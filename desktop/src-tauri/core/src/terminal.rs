@@ -153,18 +153,23 @@ pub fn open(command: &str) -> crate::Result<()> {
     if cfg!(not(windows)) {
         return Err(format!("Run this in a terminal: {command}"));
     }
+    // Inherited from whatever started the app, and wrong for a new window: "dumb" turns colours and prompts off.
+    let prepare = |cmd: &mut Command| {
+        crate::env::refresh(cmd);
+        cmd.env_remove("TERM");
+    };
     let shell: PathBuf = find_program("pwsh").unwrap_or_else(crate::root::powershell);
     let args = shell_args(command);
 
     if let Some(terminal) = find_program("wt") {
         let mut cmd = Command::new(terminal);
-        crate::env::refresh(&mut cmd);
+        prepare(&mut cmd);
         if cmd.arg("new-tab").arg(&shell).args(&args).spawn().is_ok() {
             return Ok(());
         }
     }
     let mut cmd = Command::new(&shell);
-    crate::env::refresh(&mut cmd);
+    prepare(&mut cmd);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

@@ -439,6 +439,19 @@ Describe 'A fake distribution' -Skip:$noLinux {
         (Get-WslDistroFact -Distro 'Ubuntu').Systemd | Should -BeFalse
     }
 
+    It 'knows the new user before a running distribution has restarted' {
+        Write-TestFile "$root/running" "Ubuntu`n"
+        (Invoke-Step 'jq' -Config @{ linuxUser = 'sam' })['jq'] | Should -Be 'installed'
+        [System.IO.File]::ReadAllText("$root/calls") | Should -Not -Match '--terminate'
+        $fact = Get-WslDistroFact -Distro 'Ubuntu'
+        $fact.DefaultUser | Should -Be 'sam'
+        $fact.PasswordSet | Should -BeFalse
+        (Invoke-Step 'jq')['jq'] | Should -Be 'already-present'
+
+        Write-TestFile "$root/etc/wsl.conf" "[user]`ndefault=nobody-here`n"
+        Get-LinuxDefaultUser -Distro 'Ubuntu' | Should -Be 'root'
+    }
+
     It 'says whether the user has a password, and only that' {
         (Get-WslDistroFact -Distro 'Ubuntu').PasswordSet | Should -BeNullOrEmpty -Because 'root is not a user that setup leaves behind'
         Add-Person 'alex'; Set-DefaultUser 'alex'

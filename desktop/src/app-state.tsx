@@ -4,7 +4,7 @@ import { loadCatalogs, type Catalog, type Catalogs, type ToolsIn } from './core/
 import type { Proposal } from './core/assistant/proposal';
 import type { RunOptions } from './core/command';
 import { DEFAULT_CONFIG, moveTools, normalise, restoreSetup, type SetupConfig } from './core/config';
-import { auditTarget } from './core/distro';
+import { auditTarget, distroChoice } from './core/distro';
 import { LogStore } from './core/logs';
 import { afterRun, restorePending, stillPending, type Boot, type PendingRestart } from './core/restart';
 import { NO_RUN, reduceRun, type RunState } from './core/run';
@@ -269,6 +269,12 @@ export function AppProvider({ backend, startup, source: firstSource, children }:
     return () => clearTimeout(timer);
   }, [backend, draft]);
 
+  // Until one of several distributions is chosen, what the check found in one of them is not about this setup.
+  const shownAudit = useMemo(
+    () => (audit && selection && distroChoice(audit, config, selection).problem ? withoutLinux(audit) : audit),
+    [audit, config, selection],
+  );
+
   const restart = useMemo(() => stillPending(draft.restart, selection?.items ?? []), [draft.restart, selection]);
 
   const go = useCallback<App['go']>((nextRoute, nextStep) => {
@@ -310,7 +316,7 @@ export function AppProvider({ backend, startup, source: firstSource, children }:
     step,
     restart,
     otherUser: isOtherUser(audit, startup.previousUser),
-    audit,
+    audit: shownAudit,
     auditing,
     auditError,
     refreshAudit: () => void refreshAudit(),

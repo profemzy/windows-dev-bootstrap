@@ -33,7 +33,7 @@ export function OptionsStep() {
   const distro = distroChoice(audit, config, selection);
   const custom = naming || (distro.value !== 'auto' && !distro.installed.some((d) => d.name === distro.value));
   const found = distro.candidates[0]?.name;
-  const automaticDistro = distro.problem ? 'Choose one' : found ? `Automatic (${found})` : audit ? 'Automatic (installs Ubuntu)' : 'Automatic';
+  const automaticDistro = distro.candidates.length > 1 ? 'Choose one' : found ? `Automatic (${found})` : audit ? 'Automatic (installs Ubuntu)' : 'Automatic';
   const distroHint = custom
     ? undefined
     : found || distro.value !== 'auto'

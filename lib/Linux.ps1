@@ -143,13 +143,34 @@ function Test-WslPolicyBlocked {
 }
 
 function Get-LinuxDefaultUser {
-    <# .SYNOPSIS The default user of a distribution, or $null when it has no usable one. Starts it. #>
+    <#
+    .SYNOPSIS
+        The default user of a distribution, or $null when it has no usable one. Starts it.
+    .DESCRIPTION
+        /etc/wsl.conf is only read when a distribution starts. While it runs as root, a user that the file names is
+        the one it will have from then on, so that is the answer.
+    #>
     param([Parameter(Mandatory = $true)][string]$Distro)
     $answer = Invoke-Wsl -Distro $Distro -ArgumentList @('id', '-un') -Quiet
     if ($answer.ExitCode -ne 0 -or $answer.Lines.Count -eq 0) { return $null }
     # Warnings of WSL itself can come first.
     $name = $answer.Lines[$answer.Lines.Count - 1].Trim()
     if ($name -cnotmatch '\A[A-Za-z_][A-Za-z0-9_.-]{0,31}\z') { return $null }
+    if ($name -ceq 'root') {
+        $file = Invoke-Wsl -Distro $Distro -User 'root' -ArgumentList @('cat', '/etc/wsl.conf') -Quiet
+        $next = ''
+        $section = ''
+        if ($file.ExitCode -eq 0) {
+            foreach ($line in $file.Lines) {
+                if ($line -match '\A\s*\[\s*([^\]]+?)\s*\]') { $section = $Matches[1] }
+                elseif ($section -eq 'user' -and $line -match '\A\s*default\s*=\s*(\S+)\s*\z') { $next = $Matches[1] }
+            }
+        }
+        if ($next -and (Test-LinuxUserName -Name $next)) {
+            $known = Invoke-Wsl -Distro $Distro -User 'root' -ArgumentList @('getent', 'passwd', $next) -Quiet
+            if ($known.ExitCode -eq 0) { return $next }
+        }
+    }
     return $name
 }
 
