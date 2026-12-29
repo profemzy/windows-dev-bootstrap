@@ -156,7 +156,7 @@ function Complete-CatalogItem {
     [void](Get-RunState -Context $Context).Results.Add([PSCustomObject][ordered]@{
             id = $Item.id; component = $Item.component; side = $Side; status = $Status; message = $Message
         })
-    # Names such as "Git for Windows" would mislead there.
+    # The id is what the lines of the Linux installer around it say.
     $label = $Item.name
     if ($Side -eq 'wsl') { $label = "$($Item.id) (Linux)" }
     $detail = ''

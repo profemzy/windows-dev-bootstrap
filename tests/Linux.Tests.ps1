@@ -236,7 +236,7 @@ Describe 'A fake distribution' -Skip:$noLinux {
         $root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
         foreach ($folder in 'etc', 'bin', 'home', 'var/lib', 'run', 'windows') { [void](New-Item -ItemType Directory -Path "$root/$folder" -Force) }
         Copy-Item (Join-Path $PSScriptRoot 'fixtures/fake-wsl/wsl.exe') "$root/windows/wsl.exe"
-        foreach ($name in 'getent', 'adduser', 'usermod', 'cloud-init', 'systemctl') { Copy-Item (Join-Path $PSScriptRoot 'fixtures/fake-wsl/account') "$root/bin/$name" }
+        foreach ($name in 'getent', 'adduser', 'usermod', 'passwd', 'cloud-init', 'systemctl') { Copy-Item (Join-Path $PSScriptRoot 'fixtures/fake-wsl/account') "$root/bin/$name" }
         Get-ChildItem "$root/windows", "$root/bin" | ForEach-Object { & chmod 755 $_.FullName }
         Write-TestFile "$root/etc/passwd" "root:x:0:0::$root/root:/bin/bash`nnobody:x:65534:65534::/:/usr/sbin/nologin`n"
         Write-TestFile "$root/etc/group" "root:x:0:`nadm:x:4:`nsudo:x:27:`ndocker:x:999:`n"
@@ -437,6 +437,17 @@ Describe 'A fake distribution' -Skip:$noLinux {
         "$root/etc/wsl.conf" | Should -Not -Exist
         (Get-WslDistroFact -Distro 'Ubuntu').DefaultUser | Should -Be 'alex'
         (Get-WslDistroFact -Distro 'Ubuntu').Systemd | Should -BeFalse
+    }
+
+    It 'says whether the user has a password, and only that' {
+        (Get-WslDistroFact -Distro 'Ubuntu').PasswordSet | Should -BeNullOrEmpty -Because 'root is not a user that setup leaves behind'
+        Add-Person 'alex'; Set-DefaultUser 'alex'
+        foreach ($case in @(@('L', $false), @('NP', $false), @('P', $true))) {
+            Write-TestFile "$root/password-state" $case[0]
+            (Get-WslDistroFact -Distro 'Ubuntu').PasswordSet | Should -Be $case[1]
+        }
+        Write-TestFile "$root/password-state" 'something else'
+        $null -eq (Get-WslDistroFact -Distro 'Ubuntu').PasswordSet | Should -BeTrue
     }
 
     It 'says what WSL said when Linux does not start' {

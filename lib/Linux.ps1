@@ -154,11 +154,23 @@ function Get-LinuxDefaultUser {
 }
 
 function Get-WslDistroFact {
-    <# .SYNOPSIS { DefaultUser; Systemd } of a distribution, each $null when unknown. Starts it. #>
+    <#
+    .SYNOPSIS
+        { DefaultUser; PasswordSet; Systemd } of a distribution, each $null when unknown. Starts it.
+    .DESCRIPTION
+        'passwd --status' only says whether a user has a password. The password itself is never read.
+    #>
     param([Parameter(Mandatory = $true)][string]$Distro)
-    $fact = [PSCustomObject]@{ DefaultUser = $null; Systemd = $null }
+    $fact = [PSCustomObject]@{ DefaultUser = $null; PasswordSet = $null; Systemd = $null }
     try {
-        $fact.DefaultUser = Get-LinuxDefaultUser -Distro $Distro
+        $user = Get-LinuxDefaultUser -Distro $Distro
+        $fact.DefaultUser = $user
+        if ($user -and $user -cne 'root') {
+            $status = Invoke-Wsl -Distro $Distro -User 'root' -ArgumentList @('passwd', '--status', $user) -TimeoutSeconds 60 -Quiet
+            foreach ($line in $status.Lines) {
+                if ($status.ExitCode -eq 0 -and $line.StartsWith("$user ") -and $line -cmatch '\A\S+ (P|L|NP)( |\z)') { $fact.PasswordSet = ($Matches[1] -ceq 'P') }
+            }
+        }
         $probe = Invoke-Wsl -Distro $Distro -ArgumentList @('test', '-d', '/run/systemd/system') -TimeoutSeconds 60 -Quiet
         if ($probe.ExitCode -in @(0, 1) -and $probe.Lines.Count -eq 0) { $fact.Systemd = ($probe.ExitCode -eq 0) }
     } catch {

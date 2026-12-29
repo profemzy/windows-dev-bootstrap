@@ -153,6 +153,7 @@ jobs:
           $audit = $lines[0] | ConvertFrom-Json
           $audit.system.wsl | ConvertTo-Json -Depth 5
           if ($audit.system.wsl.defaultUser -in $null, 'root') { throw 'The distribution has no normal default user' }
+          if ($audit.system.wsl.passwordSet -ne $false) { throw 'The new Linux user should have no password yet' }
           if ($audit.system.wsl.systemd -ne $true) { throw 'systemd is not running' }
           foreach ($id in 'git', 'jq', 'node') {
             $item = $audit.items | Where-Object { $_.id -eq $id -and $_.side -eq 'wsl' }
