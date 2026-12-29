@@ -23,6 +23,7 @@ echo "$distro" > "$root/running"
 case "$*" in
     "id -un") echo "${user:-root}"; exit 0 ;;
     "id -u") echo 0; exit 0 ;;
+    "cat /etc/wsl.conf") cat "$root/etc/wsl.conf"; exit ;;
     "test -d /run/systemd/system") [ -d "$root/run/systemd/system" ]; exit ;;
 esac
 export WINDEV_ROOT="$root" WINDEV_WAIT_SECONDS=2 PATH="$root/bin:$PATH"
