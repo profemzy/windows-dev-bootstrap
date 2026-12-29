@@ -9,7 +9,7 @@ import { LogStore } from './core/logs';
 import { afterRun, restorePending, stillPending, type Boot, type PendingRestart } from './core/restart';
 import { NO_RUN, reduceRun, type RunState } from './core/run';
 import { resolveSelection, type Selection } from './core/selection';
-import type { Backend, Source, Startup } from './services/backend';
+import type { Backend, Connection, Source, Startup } from './services/backend';
 
 export type Route = 'home' | 'setup' | 'run' | 'next' | 'settings';
 export const SETUP_STEPS = ['role', 'tools', 'options', 'review'] as const;
@@ -64,6 +64,9 @@ export interface App {
 
   assistant: Assistant;
   setAssistant: (change: Partial<Assistant>) => void;
+  /** The user's own model. Null: none, which is the normal case. */
+  connection: Connection | null;
+  setConnection: (connection: Connection | null) => void;
 
   route: Route;
   go: (route: Route, step?: SetupStep) => void;
@@ -153,6 +156,7 @@ export function AppProvider({ backend, startup, source: firstSource, children }:
   const [restored] = useState(() => restoreDraft(startup.draft, catalogs, startup.resumed, boot()));
   const [draft, setDraft] = useState(restored.draft);
   const [assistant, setAssistantState] = useState<Assistant>({ description: '', open: null, undo: null });
+  const [connection, setConnection] = useState<Connection | null>(null);
   const [audit, setAudit] = useState<Audit | null>(null);
   const [auditing, setAuditing] = useState(false);
   const [auditError, setAuditError] = useState<string | null>(null);
@@ -242,6 +246,11 @@ export function AppProvider({ backend, startup, source: firstSource, children }:
     };
   }, [backend, logs]);
 
+  useEffect(() => {
+    // Without it the app works as before, and Settings shows that nothing is connected.
+    void backend.assistantStatus().then(setConnection, () => {});
+  }, [backend]);
+
   const tellDropped = useCallback(
     (dropped: string[]) => {
       if (dropped.length > 0) notify('warning', 'Your saved setup was adjusted', `No longer available: ${dropped.join(', ')}. The rest is unchanged.`);
@@ -311,6 +320,8 @@ export function AppProvider({ backend, startup, source: firstSource, children }:
     selection,
     assistant,
     setAssistant: (change) => setAssistantState((a) => ({ ...a, ...change })),
+    connection,
+    setConnection,
     route,
     go,
     step,

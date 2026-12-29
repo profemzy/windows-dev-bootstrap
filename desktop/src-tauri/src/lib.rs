@@ -10,6 +10,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
+use wackops_core::assistant::{self, Assistant, Checked, Place, Question, Reply, Size};
 use wackops_core::config::SetupConfig;
 use wackops_core::elevate::{self, Resume};
 use wackops_core::events::RunEvent;
@@ -25,6 +26,7 @@ struct App {
     runner: Runner,
     /// The draft to open with, and who saved it before an elevation.
     resume: Mutex<Resume>,
+    assistant: Assistant,
 }
 
 async fn blocking<T: Send + 'static>(
@@ -466,6 +468,108 @@ async fn save_agents_file(
     .await
 }
 
+// --- The user's own model ------------------------------------------------------------------
+
+/// Apart from settings.json, which is written as a whole when the script folder changes.
+fn connection_file(app: &AppHandle) -> Result<PathBuf> {
+    state_file(app, "assistant.json")
+}
+
+/// Checks an address. The user agrees to a new one in a native dialog, which the page cannot answer.
+async fn agreed(app: &AppHandle, state: &State<'_, App>, address: &str) -> Result<Checked> {
+    let (checked, new) = state
+        .assistant
+        .check(&connection_file(app)?, address)
+        .await?;
+    if new && checked.place != Place::ThisPc {
+        let host = assistant::host(&checked.url);
+        let mut text = format!("WackOps will send your descriptions, the list of tools and your key, if you entered one, to:\n\n{host}\n\nOnly continue if you trust this service.");
+        if checked.place == Place::Network {
+            text += " This address uses http, so others on the network could read and change what is sent.";
+        }
+        let app = app.clone();
+        let yes = blocking(move || {
+            Ok(app
+                .dialog()
+                .message(text)
+                .title("Use this AI service?")
+                .kind(MessageDialogKind::Warning)
+                .buttons(MessageDialogButtons::OkCancelCustom(
+                    "Use it".into(),
+                    "Cancel".into(),
+                ))
+                .blocking_show())
+        })
+        .await?;
+        if !yes {
+            return Err("Nothing was sent.".into());
+        }
+    }
+    state.assistant.agree(&checked);
+    Ok(checked)
+}
+
+#[tauri::command]
+async fn assistant_status(app: AppHandle) -> Result<Option<assistant::Status>> {
+    blocking(move || Ok(assistant::status(&connection_file(&app)?))).await
+}
+
+#[tauri::command]
+async fn assistant_find_local() -> Result<Vec<assistant::LocalServer>> {
+    Ok(Assistant::find_local().await)
+}
+
+#[tauri::command]
+async fn assistant_models(
+    app: AppHandle,
+    state: State<'_, App>,
+    address: String,
+    key: String,
+) -> Result<Vec<String>> {
+    let checked = agreed(&app, &state, &address).await?;
+    let file = connection_file(&app)?;
+    state.assistant.models(&file, &checked, &key).await
+}
+
+#[tauri::command]
+async fn assistant_prepare(
+    app: AppHandle,
+    state: State<'_, App>,
+    address: String,
+    key: String,
+    model: String,
+) -> Result<()> {
+    let checked = agreed(&app, &state, &address).await?;
+    let file = connection_file(&app)?;
+    state.assistant.prepare(&file, &checked, &key, &model)
+}
+
+#[tauri::command]
+async fn assistant_ask(
+    app: AppHandle,
+    state: State<'_, App>,
+    question: Question,
+    testing: bool,
+) -> Result<Reply> {
+    let file = connection_file(&app)?;
+    state.assistant.ask(&file, &question, testing).await
+}
+
+#[tauri::command]
+fn assistant_cancel(state: State<App>) {
+    state.assistant.cancel();
+}
+
+#[tauri::command]
+fn assistant_save(app: AppHandle, state: State<App>, size: Size) -> Result<assistant::Status> {
+    state.assistant.save(&connection_file(&app)?, size)
+}
+
+#[tauri::command]
+fn assistant_forget(app: AppHandle, state: State<App>) -> Result<()> {
+    state.assistant.forget(&connection_file(&app)?)
+}
+
 // --- Window --------------------------------------------------------------------------------
 
 /// A native dialog, so that it works even if the page does not respond.
@@ -510,6 +614,7 @@ pub fn run() {
         .manage(App {
             runner: Runner::default(),
             resume: Mutex::new(resume),
+            assistant: Assistant::default(),
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
@@ -547,6 +652,14 @@ pub fn run() {
             remove_docker_context,
             agents_overview,
             save_agents_file,
+            assistant_status,
+            assistant_find_local,
+            assistant_models,
+            assistant_prepare,
+            assistant_ask,
+            assistant_cancel,
+            assistant_save,
+            assistant_forget,
         ])
         .run(tauri::generate_context!())
         .expect("error while running WackOps");

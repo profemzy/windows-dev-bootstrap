@@ -331,6 +331,8 @@ The code is in `desktop/src/core/assistant/`, and the reasons are in `docs/desig
 |---|---|
 | `matchWords` | Finds items and a role in the user's text. No model, no network |
 | `buildPrompt` | Writes the request to copy: fixed rules, roles, tool list, the user's text. Nothing about the PC |
+| `suggestWithModel` | Asks the user's own model the same, and once more if the answer cannot be read |
+| `testModel` | Tries a connection with made-up tools at the start, middle and end of the list, to see how much the model reads |
 | `readProposal` | Checks an answer. Returns a proposal, or problems in plain words |
 | `applyProposal` | Changes the draft, through the same functions as the Tools step. If that fails, nothing changes |
 
@@ -357,6 +359,22 @@ These rules hold for every source of an answer:
   All questions are written by us.
 - Its text is shown as plain text.
   A reason with a link or something like a command is discarded.
+
+**The user's own model.**
+Optional, and off until the user connects one in Settings.
+The code is in `desktop/src-tauri/core/src/assistant/`.
+
+- The request goes out from Rust, as one Chat Completions call without streaming or tools.
+  The page cannot reach the network, and supplies text, never a destination.
+- A new address needs the user's agreement in a native dialog, except on this PC.
+- `https` is allowed everywhere, and `http` only on this PC or a private network.
+  A key is never sent over `http` on a network.
+  Redirects are not followed.
+- The key is in Windows Credential Manager, for one scheme, host and port.
+  It is never in a file, a setup, a log or an error, and it does not go back to the page.
+- `assistant.json` holds the address, the model, the format that worked (`jsonSchema`, `jsonObject` or `text`) and the size of the list (`full` or `short`).
+  It is never part of a shared setup.
+- If the model does not help, the app says why and offers to match words instead.
 
 `desktop/src/core/assistant/score.test.ts` runs `tests/fixtures/assistant-cases.json` through `matchWords` and prints the result by group.
 Do not add aliases for single cases: the cases stand for people we have not met.

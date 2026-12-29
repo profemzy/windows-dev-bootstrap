@@ -19,7 +19,7 @@ export function ChatAssistant({ text, change, onRead }: Props) {
   const [reply, setReply] = useState('');
   const [problems, setProblems] = useState<string[]>([]);
   const ready = (change ? change.request : text).trim() !== '';
-  const request = useMemo(() => (open && ready ? buildPrompt(text, catalog, change) : ''), [open, ready, text, catalog, change]);
+  const request = useMemo(() => (open && ready ? buildPrompt(text, catalog, { change }) : ''), [open, ready, text, catalog, change]);
 
   const read = () => {
     const result = readProposal(reply, change ? withChange(text, change.request) : text, catalog);

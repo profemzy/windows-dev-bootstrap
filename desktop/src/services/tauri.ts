@@ -38,4 +38,13 @@ export const tauriBackend: Backend = {
   removeDockerContext: (name) => invoke('remove_docker_context', { name }),
   agents: () => invoke('agents_overview'),
   saveAgentsFile: (content, expected) => invoke('save_agents_file', { content, expected }),
+
+  assistantStatus: () => invoke('assistant_status'),
+  assistantFindLocal: () => invoke('assistant_find_local'),
+  assistantModels: (address, key) => invoke('assistant_models', { address, key }),
+  assistantPrepare: (address, key, model) => invoke('assistant_prepare', { address, key, model }),
+  assistantAsk: (question, testing) => invoke('assistant_ask', { question, testing }),
+  assistantCancel: () => invoke('assistant_cancel'),
+  assistantSave: (size) => invoke('assistant_save', { size }),
+  assistantForget: () => invoke('assistant_forget'),
 };

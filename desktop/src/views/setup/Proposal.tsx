@@ -15,9 +15,11 @@ import {
   type ProposedItem,
   type Topic,
 } from '../../core/assistant/proposal';
+import { suggestWithModel } from '../../core/assistant/model';
 import { matchWords, mentionsRole } from '../../core/assistant/words';
 import type { Catalog, CatalogItem } from '../../core/catalog';
 import { isCustomised, resolveSelection } from '../../core/selection';
+import { ModelState, useModel } from '../useModel';
 import { ChatAssistant } from './ChatAssistant';
 import { DESCRIPTION_ID } from './Describe';
 
@@ -55,7 +57,8 @@ function describeEffect(catalog: Catalog, effect: Effect): string {
 }
 
 export function Proposal({ steps, open }: { steps: ReactNode; open: NonNullable<Assistant['open']> }) {
-  const { config, setConfig, assistant, setAssistant, go } = useApp();
+  const { config, setConfig, assistant, setAssistant, go, connection } = useApp();
+  const model = useModel();
   const { catalog } = useCatalog();
   const { suggested, current, changed, dropped } = open;
   const [request, setRequest] = useState('');
@@ -84,7 +87,15 @@ export function Proposal({ steps, open }: { steps: ReactNode; open: NonNullable<
     page.current?.scrollTo({ top: 0 });
     heading.current?.focus();
   };
+  const updateSetup = () => {
+    if (!connection) return updateByWords();
+    void model.run(async (ask) => {
+      const { proposal, dropped: unknown } = await suggestWithModel(ask, catalog, assistant.description, connection.size, change);
+      return () => replace(proposal, unknown);
+    });
+  };
   const updateByWords = () => {
+    model.clear();
     const wanted = matchWords(request, catalog);
     const role = mentionsRole(request, catalog);
     const useful = wanted.items.length > 0 || wanted.unclear.length > 0 || role || wanted.nodeVersion || wanted.pythonVersion;
@@ -150,6 +161,7 @@ export function Proposal({ steps, open }: { steps: ReactNode; open: NonNullable<
               <p>
                 {plural(view.counts.role, 'item')} {view.counts.role === 1 ? 'comes' : 'come'} with this role. {view.counts.added} would be added and {view.counts.removed} left out.
               </p>
+              {current.source === 'model' && <p>Suggested by {connection?.model ?? 'your AI model'}. It can be wrong, so check the list.</p>}
               {versions.length > 0 && <p>You asked for {versions.join(' and ')}.</p>}
               <p role="status">{status && <strong>{status}</strong>}</p>
             </div>
@@ -236,7 +248,7 @@ export function Proposal({ steps, open }: { steps: ReactNode; open: NonNullable<
                 className="field"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (request.trim() !== '') updateByWords();
+                  if (request.trim() !== '' && !model.busy) updateSetup();
                 }}
               >
                 <label className="field__label" htmlFor={changeId}>
@@ -249,16 +261,20 @@ export function Proposal({ steps, open }: { steps: ReactNode; open: NonNullable<
                     maxLength={1000}
                     placeholder="For example: no Kubernetes tools, and add Go"
                     value={request}
+                    readOnly={model.busy}
                     onChange={(e) => {
+                      model.clear();
                       setRequest(e.target.value);
                       setNoMatch(false);
                     }}
                   />
-                  <button type="submit" className="btn" disabled={request.trim() === ''}>
+                  <button type="submit" className="btn" disabled={request.trim() === '' || model.busy}>
                     Update
                   </button>
                 </div>
               </form>
+              {connection && <p className="small muted">Update sends your description, your current choices and this change to {connection.host}.</p>}
+              <ModelState model={model} onWords={updateByWords} />
               <p role="status" className={noMatch ? undefined : 'visually-hidden'}>
                 {noMatch && 'No tool in the list matches these words.'}
               </p>

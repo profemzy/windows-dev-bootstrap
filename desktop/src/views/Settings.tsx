@@ -2,6 +2,7 @@ import { FolderOpen } from 'lucide-react';
 import { useState } from 'react';
 import { useApp } from '../app-state';
 import { Bar, Field } from '../components/ui';
+import { ModelConnection } from './ModelConnection';
 import { applyTheme, storedTheme, type Theme } from '../services/theme';
 
 export function Settings() {
@@ -35,10 +36,11 @@ export function Settings() {
               </select>
             </Field>
             <p className="muted" style={{ marginTop: 12 }}>
-              Press <strong>Ctrl +</strong> or <strong>Ctrl -</strong> to make everything larger or smaller, and <strong>Ctrl 0</strong> to go back.
+              Press <strong>Ctrl +</strong> or <strong>Ctrl -</strong> to make everything larger or smaller, and <strong>Ctrl&nbsp;0</strong> to go back.
             </p>
           </div>
         </section>
+        <ModelConnection />
         <section className="stack stack--tight">
           <h2>Setup scripts</h2>
           {source.error && (

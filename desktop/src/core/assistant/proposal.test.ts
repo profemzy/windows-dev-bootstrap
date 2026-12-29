@@ -241,7 +241,7 @@ describe('buildPrompt', () => {
   });
 
   it('includes the current choices for a change, and no other setting', () => {
-    const prompt = buildPrompt(text, real, { current: matchWords(text, real), request: 'add Go' });
+    const prompt = buildPrompt(text, real, { change: { current: matchWords(text, real), request: 'add Go' } });
     expect(prompt).toMatch(/Added: .*podman/);
     expect(prompt).toMatch(/Left out: .*vscode/);
     expect(prompt).toContain(withChange(text, 'add Go'));
