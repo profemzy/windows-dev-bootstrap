@@ -1,4 +1,6 @@
 /** What the engine found on this PC. A value it could not determine is null and is shown as unknown. */
+import type { CatalogItem, ToolsIn } from './catalog';
+import { itemKey } from './run';
 
 export type ItemState = 'installed' | 'missing' | 'unknown';
 
@@ -35,7 +37,18 @@ export interface Audit {
   sshAgentRunning: boolean | null;
   rebootPending: boolean | null;
   drives: Drive[] | null;
-  wsl: { available: boolean | null; distros: Distro[] };
+  wsl: {
+    available: boolean | null;
+    /** False when the PC cannot run WSL 2 as it is set up now. */
+    virtualization: boolean | null;
+    /** True when the organization does not allow WSL. */
+    policyBlocked: boolean | null;
+    /** Of the distribution that the tools go into. */
+    defaultUser: string | null;
+    passwordSet: boolean | null;
+    distros: Distro[];
+  };
+  /** By `itemKey`. */
   items: ReadonlyMap<string, { status: ItemState; version: string | null }>;
 }
 
@@ -79,21 +92,47 @@ export function readAudit(raw: unknown): Audit {
       : null,
     wsl: {
       available: flag(wsl.available),
+      virtualization: flag(wsl.virtualization),
+      policyBlocked: flag(wsl.policyBlocked),
+      defaultUser: text(wsl.defaultUser),
+      passwordSet: flag(wsl.passwordSet),
       distros: list(wsl.distros)
         .map((d) => ({ name: text(d.name) ?? '', state: text(d.state), version: number(d.version), isDefault: d.isDefault === true, isUbuntu: d.isUbuntu === true }))
         .filter((d) => d.name),
     },
     items: new Map(
       list(object(raw).items).map((i) => [
-        String(i.id),
+        itemKey({ id: String(i.id), side: i.side === 'wsl' ? 'wsl' : 'windows' }),
         { status: i.status === 'installed' || i.status === 'missing' ? i.status : 'unknown', version: text(i.version) },
       ]),
     ),
   };
 }
 
-export function itemState(audit: Audit | null, id: string): ItemState {
-  return audit?.items.get(id)?.status ?? 'unknown';
+export function sideState(audit: Audit | null, id: string, side: ToolsIn): ItemState {
+  return audit?.items.get(itemKey({ id, side }))?.status ?? 'unknown';
+}
+
+/** An item on both sides is only installed when both have it. */
+export function itemState(audit: Audit | null, item: Pick<CatalogItem, 'id' | 'sides'>): ItemState {
+  const states = item.sides.map((side) => sideState(audit, item.id, side));
+  return states.includes('missing') ? 'missing' : states.includes('unknown') ? 'unknown' : 'installed';
+}
+
+/** For when the tools go to another distribution: what was found in the last one says nothing about it. */
+export function withoutLinux(audit: Audit): Audit {
+  return {
+    ...audit,
+    wsl: { ...audit.wsl, defaultUser: null, passwordSet: null },
+    items: new Map([...audit.items].filter(([key]) => !key.endsWith('@linux'))),
+  };
+}
+
+/** Why Linux cannot be used on this PC yet, in the user's words. */
+export function linuxProblem(audit: Audit | null): string | null {
+  if (audit?.wsl.policyBlocked) return 'Your organization does not allow WSL on this PC. Ask your administrator, or keep the tools in Windows.';
+  if (audit?.wsl.virtualization === false) return 'WSL 2 needs virtualization, which is turned off. Turn it on in the firmware settings (BIOS or UEFI) of this PC, then check it again.';
+  return null;
 }
 
 /** The engine knows best. Until it has answered, or when it cannot tell, compare the names from before and after. */
@@ -135,8 +174,10 @@ export function healthChecks(audit: Audit): Check[] {
         : { id: 'dev-drive', label: 'Dev Drive', value: 'None', state: 'info', hint: 'Optional. A Dev Drive makes builds and package installs faster.' };
 
   const { available, distros } = audit.wsl;
-  const wsl: Check =
-    available === null
+  const blocked = linuxProblem(audit);
+  const wsl: Check = blocked
+    ? { id: 'wsl', label: 'Windows Subsystem for Linux', value: audit.wsl.policyBlocked ? 'Not allowed' : 'Needs virtualization', state: 'info', hint: blocked }
+    : available === null
       ? { id: 'wsl', label: 'Windows Subsystem for Linux', value: 'Unknown', state: 'unknown' }
       : !available
         ? { id: 'wsl', label: 'Windows Subsystem for Linux', value: 'Not installed', state: 'info' }

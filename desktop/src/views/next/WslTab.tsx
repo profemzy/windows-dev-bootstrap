@@ -1,6 +1,7 @@
 import { SquareTerminal } from 'lucide-react';
 import { useState } from 'react';
 import { useApp } from '../../app-state';
+import { LinuxPassword } from '../../components/LinuxPassword';
 import { Bar, Confirm, Field } from '../../components/ui';
 import { getSetting, setSetting } from '../../core/wslconfig';
 import type { UserFile } from '../../services/backend';
@@ -57,6 +58,7 @@ export function WslTab() {
 
   return (
     <div className="stack stack--loose">
+      <LinuxPassword />
       {distros.length > 0 && (
         <section className="stack stack--tight">
           <h2>Linux distributions</h2>

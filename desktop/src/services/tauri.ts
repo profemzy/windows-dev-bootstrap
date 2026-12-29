@@ -13,7 +13,7 @@ export const tauriBackend: Backend = {
   loadCatalog: () => invoke('load_catalog'),
   chooseScriptFolder: () => invoke('choose_script_folder'),
   useBuiltInScripts: () => invoke('use_built_in_scripts'),
-  audit: () => invoke('audit_system'),
+  audit: (target) => invoke('audit_system', { target }),
 
   startRun: (config, options) => invoke('start_run', { config, options }),
   followRun: (onEvents) => invoke('follow_run', { events: new Channel<RunEvent[]>(onEvents) }),

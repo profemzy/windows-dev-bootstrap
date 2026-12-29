@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { healthChecks, itemState, readAudit, isOtherUser } from './audit';
+import { healthChecks, itemState, readAudit, isOtherUser, linuxProblem, sideState, withoutLinux } from './audit';
+import type { ToolsIn } from './catalog';
 
 const check = (raw: unknown, id: string) => healthChecks(readAudit(raw)).find((c) => c.id === id)!;
+
+const on = (id: string, ...sides: ToolsIn[]) => ({ id, sides: sides.length > 0 ? sides : (['windows'] as ToolsIn[]) });
 
 describe('the audit', () => {
   it('never turns unknown into missing', () => {
     const empty = readAudit({ schemaVersion: 1, system: {}, items: [{ id: 'git', status: 'unknown' }, { id: 'gh', status: 'broken' }] });
-    expect([itemState(empty, 'git'), itemState(empty, 'gh'), itemState(empty, 'other'), itemState(null, 'git')]).toEqual(Array(4).fill('unknown'));
+    expect([itemState(empty, on('git')), itemState(empty, on('gh')), itemState(empty, on('other')), itemState(null, on('git'))]).toEqual(Array(4).fill('unknown'));
     for (const c of healthChecks(empty)) expect(c.state, c.id).toBe('unknown');
   });
 
@@ -22,6 +25,38 @@ describe('the audit', () => {
     expect(check(drives(true, false), 'dev-drive').state).toBe('attention');
     expect(check(drives(false, false), 'dev-drive')).toMatchObject({ value: 'None', state: 'info' });
     expect(check(drives(null, null), 'dev-drive').state).toBe('unknown');
+  });
+});
+
+describe('Linux', () => {
+  const audit = readAudit({
+    system: { wsl: { available: true, defaultUser: 'sam', passwordSet: false, distros: [] } },
+    items: [
+      { id: 'git', status: 'installed' },
+      { id: 'git', side: 'wsl', status: 'missing' },
+      { id: 'jq', side: 'wsl', status: 'installed' },
+    ],
+  });
+
+  it('counts an item on both sides only when both have it', () => {
+    expect([sideState(audit, 'git', 'windows'), sideState(audit, 'git', 'wsl')]).toEqual(['installed', 'missing']);
+    expect(itemState(audit, on('git', 'windows', 'wsl'))).toBe('missing');
+    expect(itemState(audit, on('jq', 'wsl'))).toBe('installed');
+    expect(itemState(audit, on('jq'))).toBe('unknown');
+  });
+
+  it('forgets what was in another distribution', () => {
+    const next = withoutLinux(audit);
+    expect(itemState(next, on('jq', 'wsl'))).toBe('unknown');
+    expect(itemState(next, on('git'))).toBe('installed');
+    expect(next.wsl).toMatchObject({ defaultUser: null, passwordSet: null });
+  });
+
+  it('says why it cannot run, and never guesses', () => {
+    expect(linuxProblem(audit)).toBeNull();
+    expect(linuxProblem(readAudit({ system: { wsl: { virtualization: false } } }))).toContain('virtualization');
+    expect(linuxProblem(readAudit({ system: { wsl: { virtualization: false, policyBlocked: true } } }))).toContain('organization');
+    expect(check({ system: { wsl: { available: false, virtualization: false } } }, 'wsl').value).toBe('Needs virtualization');
   });
 });
 

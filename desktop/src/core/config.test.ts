@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { buildCommand } from './command';
-import { DEFAULT_CONFIG, normalise, parseSetup, restoreSetup, validateOptions, type SetupConfig } from './config';
-import { real, small } from './test-catalog';
+import { DEFAULT_CONFIG, moveTools, normalise, parseSetup, restoreSetup, validateOptions, type SetupConfig } from './config';
+import { realBoth, smallBoth } from './test-catalog';
 
 const setup = (partial: Partial<SetupConfig> = {}): SetupConfig => ({ ...DEFAULT_CONFIG, ...partial });
 const run = { mode: 'install', dryRun: false, unattended: false } as const;
 const START = 'powershell -NoProfile -ExecutionPolicy Bypass -File .\\Install-All.ps1';
 
 describe('importing a setup', () => {
-  const read = (value: unknown) => parseSetup(JSON.stringify(value), small);
+  const read = (value: unknown) => parseSetup(JSON.stringify(value), smallBoth);
 
   it('reads back what it exports', () => {
     const config = setup({ profile: 'devops', includeItems: ['zed'], devDrive: 'D', gitUserName: 'Zoë', wslVersion: 1 });
@@ -44,7 +44,7 @@ describe('importing a setup', () => {
     ['a relative path', '{"projectsDir":"code"}'],
     ['a bad WSL version', '{"wslVersion":3}'],
   ])('refuses %s', (_, text) => {
-    const result = parseSetup(text, small);
+    const result = parseSetup(text, smallBoth);
     expect(result.ok).toBe(false);
     expect(!result.ok && result.errors.length).toBeGreaterThan(0);
   });
@@ -97,31 +97,47 @@ describe('the command', () => {
 describe('restoring the draft', () => {
   it('keeps everything that still exists', () => {
     const draft = setup({ profile: 'devops', includeItems: ['zed', 'gone'], skip: ['windows', 'old-part'], projectsDir: 'D:\\Code' });
-    expect(restoreSetup(draft, small)).toEqual({
+    expect(restoreSetup(draft, smallBoth)).toEqual({
       config: { ...draft, includeItems: ['zed'], skip: ['windows'] },
       dropped: ['old-part', 'gone'],
     });
   });
 
   it('survives half-typed options, a removed role, rivals and junk', () => {
-    expect(restoreSetup(setup({ projectsDir: 'co', gitUserEmail: 'me' }), small)).toEqual({ config: setup({ projectsDir: 'co', gitUserEmail: 'me' }), dropped: [] });
-    expect(restoreSetup(setup({ profile: 'wizard', includeItems: ['zed'] }), small)).toEqual({ config: setup({ includeItems: ['zed'] }), dropped: ['wizard'] });
-    expect(restoreSetup(setup({ includeItems: ['podman', 'zed', 'docker-desktop'] }), small).config.includeItems).toEqual(['zed']);
-    for (const junk of [null, 'x', { skip: 3, profile: {}, includeItems: [1] }]) expect(restoreSetup(junk, small)).toEqual({ config: setup(), dropped: [] });
+    expect(restoreSetup(setup({ projectsDir: 'co', gitUserEmail: 'me' }), smallBoth)).toEqual({ config: setup({ projectsDir: 'co', gitUserEmail: 'me' }), dropped: [] });
+    expect(restoreSetup(setup({ profile: 'wizard', includeItems: ['zed'] }), smallBoth)).toEqual({ config: setup({ includeItems: ['zed'] }), dropped: ['wizard'] });
+    expect(restoreSetup(setup({ includeItems: ['podman', 'zed', 'docker-desktop'] }), smallBoth).config.includeItems).toEqual(['zed']);
+    for (const junk of [null, 'x', { skip: 3, profile: {}, includeItems: [1] }]) expect(restoreSetup(junk, smallBoth)).toEqual({ config: setup(), dropped: [] });
   });
 });
 
 describe('a setup for tools in Linux', () => {
-  it('is refused, because ignoring it would install everything on Windows', () => {
-    const result = parseSetup('{"toolsIn":"WSL"}', real);
-    expect(result).toMatchObject({ ok: false, errors: [expect.stringContaining('Install-All.ps1')] });
-    expect(parseSetup('{"toolsIn":"macos"}', real).ok).toBe(false);
+  it('is read, exported and restored', () => {
+    const config = setup({ toolsIn: 'wsl', linuxUser: 'sam', includeItems: ['zsh'] });
+    expect(parseSetup('{"toolsIn":"WSL","linuxUser":"sam","includeItems":["zsh"]}', realBoth)).toEqual({ ok: true, config, warnings: [] });
+    expect(parseSetup(JSON.stringify(config), realBoth)).toEqual({ ok: true, config, warnings: [] });
+    expect(restoreSetup(config, realBoth)).toEqual({ config, dropped: [] });
+    expect(buildCommand(config, run)).toBe(`${START} -Profile dev -IncludeItems zsh -ToolsIn wsl -LinuxUser sam`);
+  });
+
+  it.each([
+    ['another place', '{"toolsIn":"macos"}'],
+    ['WSL 1', '{"toolsIn":"wsl","wslVersion":1}'],
+    ['root', '{"linuxUser":"root"}'],
+    ['a user name that is an option', '{"linuxUser":"-x"}'],
+    ['a Windows user name', '{"linuxUser":"Sam Smith"}'],
+  ])('refuses %s', (_, text) => expect(parseSetup(text, realBoth).ok).toBe(false));
+
+  it('keeps every choice when the tools move, and uses WSL 2 in Linux', () => {
+    const before = setup({ wslVersion: 1, includeItems: ['podman'], skip: ['shells'] });
+    expect(moveTools(before, 'wsl')).toEqual({ ...before, toolsIn: 'wsl', wslVersion: 2 });
+    expect(restoreSetup({ toolsIn: 'wsl', wslVersion: 1 }, realBoth).config).toEqual(setup({ toolsIn: 'wsl' }));
   });
 
   it('may name tools of both modes when it is for Windows', () => {
     const text = '{"toolsIn":"windows","includeItems":["docker-engine","docker-cli"]}';
-    const result = parseSetup(text, real);
+    const result = parseSetup(text, realBoth);
     expect(result).toMatchObject({ ok: true, warnings: [] });
-    if (result.ok) expect(restoreSetup(result.config, real)).toEqual({ config: result.config, dropped: [] });
+    if (result.ok) expect(restoreSetup(result.config, realBoth)).toEqual({ config: result.config, dropped: [] });
   });
 });

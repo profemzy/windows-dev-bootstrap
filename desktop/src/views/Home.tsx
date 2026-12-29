@@ -23,7 +23,7 @@ export function Home() {
   const [confirmUpdate, setConfirmUpdate] = useState(false);
 
   const tools = catalog.items.filter((i) => i.kind === 'tool');
-  const byState = (state: string) => tools.filter((i) => itemState(audit, i.id) === state);
+  const byState = (state: string) => tools.filter((i) => itemState(audit, i) === state);
   const installed = byState('installed');
   const unknown = byState('unknown');
   const running = run.phase === 'running';
@@ -135,7 +135,7 @@ export function Home() {
                   {catalog.components.map((component) => {
                     const own = tools.filter((i) => i.component === component.id);
                     if (own.length === 0) return null;
-                    const have = own.filter((i) => itemState(audit, i.id) === 'installed');
+                    const have = own.filter((i) => itemState(audit, i) === 'installed');
                     return (
                       <details key={component.id}>
                         <summary className="list__row">
@@ -146,7 +146,7 @@ export function Home() {
                         </summary>
                         <ul style={{ padding: '0 16px 12px' }}>
                           {own.map((item) => {
-                            const state = itemState(audit, item.id);
+                            const state = itemState(audit, item);
                             return (
                               <li key={item.id} className="row row--between">
                                 <span className={state === 'installed' ? '' : 'muted'}>{item.name}</span>

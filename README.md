@@ -79,6 +79,21 @@ Some things are always your choice:
   Choose `docker-desktop`, `podman` or `rancher-desktop` to run containers on the PC. Docker Desktop needs a paid
   subscription in larger companies.
 
+## Tools in Linux (beta)
+
+Many developers prefer their tools in Linux.
+Choose **Linux (WSL)** on the Tools step of the app, or add `-ToolsIn wsl` on the command line.
+
+- Command-line tools and terminal agents go into Ubuntu under WSL 2.
+  Editors, browsers and other apps stay on Windows.
+- Setup uses the Ubuntu that is already on the PC and keeps what is in it, or installs one.
+  If there are several, it asks which to use.
+- Docker then means Docker Engine in Linux, without Docker Desktop.
+- A new Linux user has no password.
+  The app offers to set one in a terminal, and does not see it.
+
+Without this choice, everything goes into Windows.
+
 ## Sharing a setup
 
 Export a file from the app, or write one, and give it to your team. Every field is optional.
@@ -90,6 +105,7 @@ Export a file from the app, or write one, and give it to your team. Every field 
   "includeItems": ["aws-cli", "docker-desktop"],
   "excludeItems": ["lazygit"],
   "devDrive": "auto",
+  "toolsIn": "windows",
   "distroName": "auto",
   "nodeVersion": "lts",
   "pythonVersion": "3.13"

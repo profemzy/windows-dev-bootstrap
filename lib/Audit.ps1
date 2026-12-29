@@ -3,14 +3,14 @@
 function Get-WslInfo {
     <#
     .SYNOPSIS
-        { available; virtualization; policyBlocked; defaultUser; systemd; distros }, starting wsl.exe only when the
+        { available; virtualization; policyBlocked; defaultUser; passwordSet; systemd; distros }, starting wsl.exe only when the
         real one is installed.
     .DESCRIPTION
-        defaultUser and systemd are about the distribution in the config. They stay $null unless it is running, or
-        its tools are wanted, because asking starts it.
+        defaultUser, passwordSet and systemd are about the distribution in the config. They stay $null unless it is
+        running, or its tools are wanted, because asking starts it.
     #>
     param([Parameter(Mandatory = $true)][PSCustomObject]$Config)
-    $info = [ordered]@{ available = $false; virtualization = $null; policyBlocked = $null; defaultUser = $null; systemd = $null; distros = @() }
+    $info = [ordered]@{ available = $false; virtualization = $null; policyBlocked = $null; defaultUser = $null; passwordSet = $null; systemd = $null; distros = @() }
     if (-not (Test-IsWindows)) { return $info }
     $info.virtualization = Test-VirtualizationEnabled
     $info.policyBlocked = Test-WslPolicyBlocked
@@ -40,6 +40,7 @@ function Get-WslInfo {
     if ($package -and $info.policyBlocked -ne $true -and $chosen.Count -gt 0 -and ($chosen[0].state -eq 'Running' -or $Config.toolsIn -eq 'wsl')) {
         $fact = Get-WslDistroFact -Distro $chosen[0].name
         $info.defaultUser = $fact.DefaultUser
+        $info.passwordSet = $fact.PasswordSet
         $info.systemd = $fact.Systemd
     }
     return $info

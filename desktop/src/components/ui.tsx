@@ -173,6 +173,11 @@ export function Confirm({ title, children, action, cancel = 'Cancel', onConfirm,
   );
 }
 
+/** "a, b, c and 4 more" */
+export function shortList(names: string[], most = 3): string {
+  return names.length <= most + 1 ? names.join(', ') : `${names.slice(0, most).join(', ')} and ${names.length - most} more`;
+}
+
 export function plural(count: number, one: string, many = `${one}s`): string {
   return `${count} ${count === 1 ? one : many}`;
 }

@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import { readAudit } from './audit';
 import { DEFAULT_CONFIG } from './config';
-import { distroChoice } from './distro';
+import { auditTarget, distroChoice } from './distro';
 import { resolveSelection } from './selection';
-import { real } from './test-catalog';
+import { real, realBoth } from './test-catalog';
 
 const choose = (names: string[], distroName = 'auto', includeItems = ['wsl-toolset']) => {
   const distros = names.map((n) => ({ name: n.replace(/[*!]/g, ''), version: n.includes('!') ? 1 : 2, isDefault: n.includes('*'), isUbuntu: /Ubuntu|work/.test(n) }));
@@ -27,4 +27,22 @@ it.each([
 it('does not ask when nothing goes into Linux, or before the scan', () => {
   expect(choose(['Ubuntu-24.04', 'Ubuntu-26.04*'], 'auto', []).asks).toBe(false);
   expect(distroChoice(null, DEFAULT_CONFIG, resolveSelection(real, DEFAULT_CONFIG))).toMatchObject({ value: 'auto', installed: [], problem: null });
+});
+
+it('asks as soon as any tool goes into Linux, and names the one it will use', () => {
+  const pc = (names: string[]) => readAudit({ system: { wsl: { distros: names.map((name) => ({ name, version: 2, isUbuntu: true })) } } });
+  const config = { ...DEFAULT_CONFIG, toolsIn: 'wsl' as const };
+  const selection = resolveSelection(realBoth.wsl, config);
+  expect(selection.inLinux).toContain('git');
+  expect(distroChoice(pc(['a', 'b']), config, selection)).toMatchObject({ target: null, problem: expect.stringContaining('several') });
+  expect(distroChoice(pc(['a']), config, selection).target?.name).toBe('a');
+  expect(distroChoice(pc(['a', 'b']), { ...config, distroName: 'b' }, selection).target?.name).toBe('b');
+  expect(distroChoice(pc(['a']), { ...config, distroName: 'new' }, selection).target).toBeNull();
+});
+
+it('checks the chosen distribution, but not a name that is half typed', () => {
+  const wsl = { ...DEFAULT_CONFIG, toolsIn: 'wsl' as const };
+  expect(auditTarget({ ...DEFAULT_CONFIG, distroName: 'work' })).toEqual({ toolsIn: 'windows', distroName: 'auto' });
+  expect(auditTarget({ ...wsl, distroName: 'work' })).toEqual({ toolsIn: 'wsl', distroName: 'work' });
+  expect(auditTarget({ ...wsl, distroName: '' })).toBeNull();
 });

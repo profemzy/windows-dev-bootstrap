@@ -1,5 +1,5 @@
 #!/bin/bash
-# getent, adduser, usermod, cloud-init and systemctl of the fake distribution, by the name it is started with.
+# getent, adduser, usermod, passwd, cloud-init and systemctl of the fake distribution, by the name it is started with.
 root="$FAKE_WSL"
 case "${0##*/}" in
     getent)
@@ -13,6 +13,7 @@ case "${0##*/}" in
         echo "$name:x:$id:$id::$root/home/$name:/bin/bash" >> "$root/etc/passwd"
         echo "$name:x:$id:" >> "$root/etc/group" ;;
     usermod) echo "$2 $3" >> "$root/groups" ;;
+    passwd) [ "$1" = --status ] && echo "$2 $(cat "$root/password-state" 2>/dev/null || echo L) 2026-01-01 0 99999 7 -1" ;;
     cloud-init) [ ! -e "$root/cloud-user" ] || { cat "$root/cloud-user" >> "$root/etc/passwd"; } ;;
     systemctl) exit 0 ;;
 esac

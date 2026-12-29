@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { ToolsIn } from './catalog';
 import { LogStore } from './logs';
-import { nextStep, NO_RUN, outcome as outcomeIn, progress, reduceRun, skipReasons, unfinished, type RunEvent, type RunState, type Situation } from './run';
+import { itemKey, nextStep, NO_RUN, outcome as outcomeIn, progress, reduceRun, skipReasons, unfinished, type RunEvent, type RunState, type Situation } from './run';
 
 const NORMAL: Situation = { restart: false, isAdmin: false, otherUser: false };
 const outcome = (state: RunState, situation: Partial<Situation> = {}) => outcomeIn(state, { ...NORMAL, ...situation });
@@ -13,15 +14,16 @@ const plan: RunEvent = {
   dryRun: false,
   components: ['windows', 'devops'],
   items: [
-    { id: 'git', component: 'windows' },
-    { id: 'long-paths', component: 'windows' },
-    { id: 'kubectl', component: 'devops' },
+    { id: 'git', component: 'windows', side: 'windows' },
+    { id: 'long-paths', component: 'windows', side: 'windows' },
+    { id: 'kubectl', component: 'devops', side: 'windows' },
   ],
 };
-const done = (id: string, component: string, status: string, message: string | null = null): RunEvent => ({
+const done = (id: string, component: string, status: string, message: string | null = null, side: ToolsIn = 'windows'): RunEvent => ({
   type: 'itemDone',
   id,
   component,
+  side,
   status,
   message,
 });
@@ -42,7 +44,7 @@ describe('a run', () => {
   it('counts finished items', () => {
     const state = play(
       { type: 'stepStart', id: 'windows', name: 'Windows', index: 1, total: 2 },
-      { type: 'itemStart', id: 'git', component: 'windows' },
+      { type: 'itemStart', id: 'git', component: 'windows', side: 'windows' },
     );
     expect(progress(state)).toEqual({ done: 0, total: 3 });
     expect(status(state)).toEqual({ git: 'running', 'long-paths': 'waiting', kubectl: 'waiting' });
@@ -74,7 +76,7 @@ describe('a run', () => {
   it('leaves nothing spinning after a stop', () => {
     const state = play(
       { type: 'stepStart', id: 'windows', name: 'Windows', index: 1, total: 2 },
-      { type: 'itemStart', id: 'git', component: 'windows' },
+      { type: 'itemStart', id: 'git', component: 'windows', side: 'windows' },
       finished(1, true),
     );
     expect(status(state)).toEqual({ git: 'not-run', 'long-paths': 'not-run', kubectl: 'not-run' });
@@ -110,7 +112,7 @@ describe('a run', () => {
     expect(outcome(state)).toMatchObject({ tone: 'info', title: 'Setup finished, 2 items skipped' });
     expect(outcome(state, { otherUser: true })).toMatchObject({ tone: 'warning', title: 'Setup finished without 2 items' });
     expect(next(state, { otherUser: true, isAdmin: true })).toBe('own-account');
-    expect(skipReasons(state)).toEqual([{ reason: 'Own account', ids: ['git', 'kubectl'] }]);
+    expect(skipReasons(state).map((r) => [r.reason, r.items.map((i) => i.id)])).toEqual([['Own account', ['git', 'kubectl']]]);
     expect(outcome({ ...state, dryRun: true })?.title).toBe('Preview finished');
   });
 
@@ -133,6 +135,29 @@ describe('a run', () => {
     expect(state.items.at(-1)).toMatchObject({ id: 'extra', status: 'failed' });
   });
 
+  it('keeps an item that is on both sides apart', () => {
+    const both: RunEvent = {
+      type: 'plan',
+      mode: 'install',
+      dryRun: false,
+      components: ['windows', 'linux'],
+      items: [
+        { id: 'git', component: 'windows', side: 'windows' },
+        { id: 'git', component: 'windows', side: 'wsl' },
+        { id: 'kubectl', component: 'devops', side: 'wsl' },
+      ],
+    };
+    const first = reduceRun(NO_RUN, [started, both, done('git', 'windows', 'installed'), { type: 'stepDone', id: 'windows', status: 'done', message: null }]);
+    expect(first.items.map((i) => i.status)).toEqual(['installed', 'waiting', 'waiting']);
+    const second = reduceRun(first, [done('git', 'windows', 'failed', 'No network', 'wsl'), { type: 'stepDone', id: 'linux', status: 'failed', message: null }]);
+    expect(second.items.map((i) => [itemKey(i), i.status])).toEqual([
+      ['git', 'installed'],
+      ['git@linux', 'failed'],
+      ['kubectl@linux', 'not-run'],
+    ]);
+    expect(progress(second)).toEqual({ done: 3, total: 3 });
+  });
+
   it('starts clean each time', () => {
     const state = reduceRun(play(done('git', 'windows', 'failed'), finished(2)), [started]);
     expect(state).toEqual({ ...NO_RUN, phase: 'running', startedAt: 1 });
@@ -144,7 +169,7 @@ describe('logs', () => {
 
   it('knows which item each line belongs to', () => {
     const store = new LogStore();
-    store.push([started, log('intro'), { type: 'itemStart', id: 'git', component: 'w' }, log('Fetching Git'), log('bad', 'error'), done('git', 'w', 'failed'), log('next')]);
+    store.push([started, log('intro'), { type: 'itemStart', id: 'git', component: 'w', side: 'windows' }, log('Fetching Git'), log('bad', 'error'), done('git', 'w', 'failed'), log('next')]);
     expect(store.filter({}).map((l) => l.item)).toEqual([null, 'git', 'git', null]);
     expect(store.filter({ item: 'git' })).toHaveLength(2);
     expect(store.filter({ problems: true }).map((l) => l.text)).toEqual(['bad']);

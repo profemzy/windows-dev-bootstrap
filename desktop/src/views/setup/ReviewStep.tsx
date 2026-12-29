@@ -1,11 +1,12 @@
 import { FileUp, ShieldCheck } from 'lucide-react';
 import { useApp, useCatalog } from '../../app-state';
-import { Bar, Command, plural, Switch } from '../../components/ui';
-import { itemState } from '../../core/audit';
-import type { CatalogItem } from '../../core/catalog';
+import { Bar, Command, plural, shortList, Switch } from '../../components/ui';
+import { linuxProblem, sideState } from '../../core/audit';
+import type { CatalogItem, ToolsIn } from '../../core/catalog';
 import { buildCommand } from '../../core/command';
 import { normalise, validateOptions } from '../../core/config';
 import { distroChoice } from '../../core/distro';
+import { itemKey } from '../../core/run';
 import { neededBy } from '../../core/selection';
 
 export interface ReviewProps {
@@ -13,22 +14,34 @@ export interface ReviewProps {
   onUnattended: (on: boolean) => void;
 }
 
+interface Entry {
+  item: CatalogItem;
+  side: ToolsIn;
+}
+
+const needsAdmin = ({ item, side }: Entry) => side === 'windows' && item.requiresAdmin === true;
+const kind = (list: Entry[], of: CatalogItem['kind']) => list.filter((e) => e.item.kind === of);
+
 export function ReviewStep({ unattended, onUnattended }: ReviewProps) {
   const { audit, backend, config, attempt, notify, go, startup, restartAsAdmin, run, restart, otherUser } = useApp();
   const { catalog, selection } = useCatalog();
 
-  const items = selection.items.map((id) => catalog.item.get(id)!);
-  const present = items.filter((i) => itemState(audit, i.id) === 'installed');
-  const missing = items.filter((i) => !present.includes(i));
-  // Elevated with another account, the engine leaves everything that belongs to the user.
-  const pending = missing.filter((i) => !otherUser || i.requiresAdmin);
-  const later = missing.filter((i) => !pending.includes(i));
-  const tools = pending.filter((i) => i.kind === 'tool');
-  const settings = pending.filter((i) => i.kind === 'setting');
-  const admin = pending.filter((i) => i.requiresAdmin);
-  const added = selection.added.map((id) => catalog.item.get(id)!).filter((i) => !present.includes(i));
+  // An item on both sides is listed on each.
+  const entries: Entry[] = selection.items.flatMap((id) => catalog.item.get(id)!.sides.map((side) => ({ item: catalog.item.get(id)!, side })));
+  const present = entries.filter(({ item, side }) => sideState(audit, item.id, side) === 'installed');
+  const missing = entries.filter((e) => !present.includes(e));
+  // Elevated with another account, the engine leaves everything that belongs to the user, and so all of Linux.
+  const pending = missing.filter((e) => !otherUser || needsAdmin(e));
+  const later = missing.filter((e) => !pending.includes(e));
+  const inWindows = pending.filter((e) => e.side === 'windows');
+  const inLinux = pending.filter((e) => e.side === 'wsl');
+  const admin = pending.filter(needsAdmin).map((e) => e.item);
+  const added = selection.added.map((id) => catalog.item.get(id)!).filter((i) => missing.some((e) => e.item === i));
+  const linux = config.toolsIn === 'wsl';
+  const distro = distroChoice(audit, config, selection);
+  const blocked = selection.inLinux.length > 0 ? linuxProblem(audit) : null;
 
-  const problems = [...Object.values(validateOptions(config)), distroChoice(audit, config, selection).problem].filter((p) => p !== null);
+  const problems = [...Object.values(validateOptions(config)), distro.problem].filter((p) => p !== null);
   const running = run.phase === 'running';
 
   const exportSetup = () =>
@@ -40,12 +53,17 @@ export function ReviewStep({ unattended, onUnattended }: ReviewProps) {
   return (
     <div className="stack stack--loose">
       <div className="stack">
-        {items.length === 0 && (
+        {entries.length === 0 && (
           <Bar tone="warning" title="Nothing is selected" actions={<button type="button" className="btn" onClick={() => go('setup', 'tools')}>Choose tools</button>} />
         )}
         {problems.length > 0 && (
           <Bar tone="danger" title="An option needs your attention" actions={<button type="button" className="btn" onClick={() => go('setup', 'options')}>Go to options</button>}>
             {problems[0]}
+          </Bar>
+        )}
+        {blocked && (
+          <Bar tone="warning" title="Linux cannot run on this PC yet">
+            {blocked}
           </Bar>
         )}
         {restart && !restart.restarted && (
@@ -73,24 +91,27 @@ export function ReviewStep({ unattended, onUnattended }: ReviewProps) {
             <ul>
               {added.map((i) => (
                 <li key={i.id}>
-                  <strong>{i.name}</strong>, needed by {neededBy(catalog, selection, i.id).join(', ')}. {i.description}
+                  <strong>{i.name}</strong>, needed by {shortList(neededBy(catalog, selection, i.id))}. {i.description}
                 </li>
               ))}
             </ul>
           </Bar>
         )}
-        {!restart && pending.some((i) => i.id === 'wsl') && (
+        {!restart && pending.some((e) => e.item.id === 'wsl') && (
           <Bar tone="info" title="Turning on WSL usually needs a restart">
-            If it does, restart Windows and run setup again to add the Linux distribution. Your choices are saved.
+            If it does, restart Windows and run setup again to add {linux ? 'Linux and the tools in it' : 'the Linux distribution'}. Your choices are saved.
           </Bar>
         )}
       </div>
 
       <div className="stack">
-        <ItemList title="Install" items={tools} />
-        <ItemList title="Set up" items={settings} />
-        <ItemList title="Not in this run" note="These belong to your own account. Open the app normally to set them up." items={later} />
-        <ItemList title="Already in place" note="Setup leaves these as they are." items={present} />
+        <ItemList title={linux ? 'Install in Windows' : 'Install'} entries={kind(inWindows, 'tool')} />
+        <ItemList title={linux ? 'Set up in Windows' : 'Set up'} entries={kind(inWindows, 'setting')} />
+        <ItemList title={`Install in ${distro.target?.name ?? 'Linux'}`} entries={kind(inLinux, 'tool')} />
+        <ItemList title={`Set up in ${distro.target?.name ?? 'Linux'}`} entries={kind(inLinux, 'setting')} />
+        <ItemList title="Not in this run" note="These belong to your own account. Open the app normally to set them up." entries={later.filter((e, i) => later.findIndex((other) => other.item === e.item) === i)} />
+        <ItemList title={linux ? 'Already in Windows' : 'Already in place'} note="Setup leaves these as they are." entries={present.filter((e) => e.side === 'windows')} />
+        <ItemList title={`Already in ${distro.target?.name ?? 'Linux'}`} note="Setup leaves these as they are." entries={present.filter((e) => e.side === 'wsl')} />
       </div>
 
       <section className="stack stack--tight">
@@ -115,19 +136,19 @@ export function ReviewStep({ unattended, onUnattended }: ReviewProps) {
   );
 }
 
-function ItemList({ title, note, items }: { title: string; note?: string; items: CatalogItem[] }) {
-  if (items.length === 0) return null;
+function ItemList({ title, note, entries }: { title: string; note?: string; entries: Entry[] }) {
+  if (entries.length === 0) return null;
   return (
     <section className="card stack stack--tight">
       <h3>
-        {title} ({items.length})
+        {title} ({entries.length})
       </h3>
       {note && <p className="muted">{note}</p>}
       <ul className="review-items">
-        {items.map((i) => (
-          <li key={i.id}>
-            {i.name}
-            {i.requiresAdmin && note === undefined && <ShieldCheck size={14} className="icon icon--muted" role="img" aria-label="Needs administrator" style={{ marginLeft: 6, verticalAlign: -2 }} />}
+        {entries.map((e) => (
+          <li key={itemKey({ id: e.item.id, side: e.side })}>
+            {e.item.name}
+            {needsAdmin(e) && note === undefined && <ShieldCheck size={14} className="icon icon--muted" role="img" aria-label="Needs administrator" style={{ marginLeft: 6, verticalAlign: -2 }} />}
           </li>
         ))}
       </ul>

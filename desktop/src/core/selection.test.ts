@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import cases from '../../../tests/fixtures/selection-cases.json';
 import smallFile from '../../../tests/fixtures/selection-catalog.json';
 import wslFile from '../../../tests/fixtures/selection-catalog-wsl.json';
-import { itemSides, loadCatalog, type ToolsIn } from './catalog';
+import { itemSides, loadCatalog, loadCatalogs, type ToolsIn } from './catalog';
 import { parseSetup, DEFAULT_CONFIG, type SetupConfig } from './config';
 import {
   chooseProfile,
@@ -29,7 +29,7 @@ describe('shared cases with the engine', () => {
     const config = setup(rest);
     if (test.expectError && (config.wslVersion === 1 || !['windows', 'wsl'].includes(toolsIn))) {
       // A problem with the options, which the engine finds before it looks at the catalog.
-      expect(parseSetup(JSON.stringify(test.config), loadCatalog(files[test.catalog])).ok).toBe(false);
+      expect(parseSetup(JSON.stringify(test.config), loadCatalogs(files[test.catalog])).ok).toBe(false);
       return;
     }
     const catalog = loadCatalog(files[test.catalog], toolsIn);

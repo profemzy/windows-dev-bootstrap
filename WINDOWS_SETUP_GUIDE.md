@@ -42,6 +42,9 @@ If the result says **restart required**, restart Windows and run the same setup 
 Turning on WSL usually needs a restart, so on a new PC expect two runs: the first enables WSL, the second installs the
 Linux distribution. Then open the distribution once to create your Linux user.
 
+- With your tools in Linux (`-ToolsIn wsl`, or **Linux (WSL)** in the app), you do not have to open it first.
+  Setup creates your Linux user, and the app then offers to set a password.
+  On the command line, the log shows the command for that.
 - An existing `.wslconfig` is never replaced by the installer. The app has an editor for it.
 - `wsl-toolset` is optional. It installs Ansible and rsync in Linux and lets you call them from PowerShell and Git Bash.
 - Windows files are under `/mnt/c`. For heavy Linux work, keep the project inside the Linux file system, which is faster.

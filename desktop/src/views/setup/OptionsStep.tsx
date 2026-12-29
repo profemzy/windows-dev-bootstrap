@@ -5,7 +5,7 @@ import { Field } from '../../components/ui';
 import { validateOptions, type SetupConfig } from '../../core/config';
 import { distroChoice } from '../../core/distro';
 
-type TextField = 'projectsDir' | 'distroName' | 'nodeVersion' | 'pythonVersion' | 'gitUserName' | 'gitUserEmail' | 'bundlePath';
+type TextField = 'projectsDir' | 'linuxUser' | 'distroName' | 'nodeVersion' | 'pythonVersion' | 'gitUserName' | 'gitUserEmail' | 'bundlePath';
 
 export function OptionsStep() {
   const { audit, backend, config, setConfig, attempt } = useApp();
@@ -42,37 +42,40 @@ export function OptionsStep() {
 
   return (
     <div className="stack stack--loose">
-      <Section title="Workspace">
-        <Field
-          label="Drive for projects and tools"
-          error={errors.devDrive}
-          hint={
-            config.devDrive === 'none' || (config.devDrive === 'auto' && !devDrive)
-              ? 'Tools go in your user folder. Package caches stay where they are.'
-              : 'Tools and package caches go on this drive. It is never formatted.'
-          }
-        >
-          <select className="input" value={config.devDrive} onChange={(e) => set({ devDrive: e.target.value })}>
-            <option value="auto">{automatic}</option>
-            <option value="none">Use my user folder</option>
-            {letters.map((letter) => {
-              const drive = drives.find((d) => d.letter === letter);
-              return (
-                <option key={letter} value={letter}>
-                  {letter}:{drive?.label ? ` ${drive.label}` : ''}
-                  {drive?.isDevDrive ? ' (Dev Drive)' : ''}
-                  {drive?.freeGb != null ? `, ${Math.round(drive.freeGb)} GB free` : ''}
-                </option>
-              );
-            })}
-          </select>
-        </Field>
-        <WithButton label="Browse" onClick={() => pick('projectsFolder', 'projectsDir')}>
-          <Field label="Projects folder" error={errors.projectsDir} hint="Leave empty for a folder named Projects on that drive or in your user folder.">
-            <input {...text('projectsDir')} placeholder="Automatic" />
+      {/* With tools in Linux, projects belong there too, and nothing in Windows needs these. */}
+      {(config.toolsIn === 'windows' || errors.devDrive || errors.projectsDir) && (
+        <Section title="Workspace">
+          <Field
+            label="Drive for projects and tools"
+            error={errors.devDrive}
+            hint={
+              config.devDrive === 'none' || (config.devDrive === 'auto' && !devDrive)
+                ? 'Tools go in your user folder. Package caches stay where they are.'
+                : 'Tools and package caches go on this drive. It is never formatted.'
+            }
+          >
+            <select className="input" value={config.devDrive} onChange={(e) => set({ devDrive: e.target.value })}>
+              <option value="auto">{automatic}</option>
+              <option value="none">Use my user folder</option>
+              {letters.map((letter) => {
+                const drive = drives.find((d) => d.letter === letter);
+                return (
+                  <option key={letter} value={letter}>
+                    {letter}:{drive?.label ? ` ${drive.label}` : ''}
+                    {drive?.isDevDrive ? ' (Dev Drive)' : ''}
+                    {drive?.freeGb != null ? `, ${Math.round(drive.freeGb)} GB free` : ''}
+                  </option>
+                );
+              })}
+            </select>
           </Field>
-        </WithButton>
-      </Section>
+          <WithButton label="Browse" onClick={() => pick('projectsFolder', 'projectsDir')}>
+            <Field label="Projects folder" error={errors.projectsDir} hint="Leave empty for a folder named Projects on that drive or in your user folder.">
+              <input {...text('projectsDir')} placeholder="Automatic" />
+            </Field>
+          </WithButton>
+        </Section>
+      )}
 
       {selection.has('git-identity') && (
         <Section title="Git">
@@ -127,12 +130,21 @@ export function OptionsStep() {
               <input {...text('distroName')} />
             </Field>
           )}
-          <Field label="WSL version" hint="Version 1 is only for PCs without virtualization.">
-            <select className="input" value={config.wslVersion} onChange={(e) => set({ wslVersion: e.target.value === '1' ? 1 : 2 })}>
-              <option value={2}>2</option>
-              <option value={1}>1</option>
-            </select>
-          </Field>
+          {config.toolsIn === 'wsl' ? (
+            !distro.target &&
+            !distro.problem && (
+              <Field label="Your name in Linux" error={errors.linuxUser} hint="Leave empty for one made from your Windows user name. You set a password after setup.">
+                <input {...text('linuxUser')} placeholder="Automatic" autoComplete="off" autoCapitalize="none" />
+              </Field>
+            )
+          ) : (
+            <Field label="WSL version" hint="Version 1 is only for PCs without virtualization.">
+              <select className="input" value={config.wslVersion} onChange={(e) => set({ wslVersion: e.target.value === '1' ? 1 : 2 })}>
+                <option value={2}>2</option>
+                <option value={1}>1</option>
+              </select>
+            </Field>
+          )}
         </Section>
       )}
 

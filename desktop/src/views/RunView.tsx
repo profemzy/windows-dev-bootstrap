@@ -1,10 +1,11 @@
 import { Ban, CheckCircle2, Circle, CircleDashed, FolderOpen, LoaderCircle, ShieldAlert, XCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useApp, useCatalog } from '../app-state';
+import { LinuxPassword } from '../components/LinuxPassword';
 import { LogPanel } from '../components/LogPanel';
-import { Bar, Confirm, plural, ToneIcon } from '../components/ui';
-import { itemName } from '../core/catalog';
-import { nextStep, outcome, progress, skipReasons, unfinished, type ItemStatus, type NextStep, type Prompt } from '../core/run';
+import { Bar, Confirm, plural, shortList, ToneIcon } from '../components/ui';
+import { itemName, type Catalog } from '../core/catalog';
+import { itemKey, LINUX_STEP, nextStep, outcome, progress, skipReasons, stepOf, unfinished, type ItemStatus, type NextStep, type Prompt, type RunItem, type RunStep } from '../core/run';
 import { exactSetup } from '../core/selection';
 
 const STATUS = {
@@ -19,6 +20,13 @@ const STATUS = {
   failed: [XCircle, 'danger', 'Failed'],
   'not-run': [Circle, 'muted', 'Not done'],
 } as const satisfies Record<ItemStatus, readonly unknown[]>;
+
+/** With the place, because the same tool can be on both sides. */
+function nameOf(catalog: Catalog, item: RunItem): string {
+  const name = itemName(catalog, item.id);
+  return item.side === 'wsl' && !name.includes('Linux') ? `${name} in Linux` : name;
+}
+const stepName = (catalog: Catalog, step: RunStep) => catalog.component.get(step.id)?.name ?? step.name ?? (step.id === LINUX_STEP ? 'Tools in Linux' : step.id);
 
 export function RunView() {
   const { run, go } = useApp();
@@ -55,7 +63,7 @@ function Running() {
   const { done, total } = progress(run);
   const item = run.items.find((i) => i.status === 'running');
   const step = run.steps.find((s) => s.status === 'running');
-  const now = item ? itemName(catalog, item.id) : step ? (catalog.component.get(step.id)?.name ?? step.name ?? step.id) : 'Getting ready';
+  const now = item ? nameOf(catalog, item) : step ? stepName(catalog, step) : 'Getting ready';
   const title = run.dryRun ? 'Previewing' : run.mode === 'update' ? 'Updating' : 'Setting up';
 
   const stop = async () => {
@@ -127,7 +135,7 @@ function Question({ prompt }: { prompt: Prompt }) {
 
 function Finished() {
   const { run, runConfig, config, backend, startup, startRun, restartAsAdmin, attempt, go, logs, restart: pending, otherUser } = useApp();
-  const { catalog } = useCatalog();
+  const { catalog, catalogs } = useCatalog();
   const situation = { restart: pending?.restarted === false, isAdmin: startup.isAdmin, otherUser };
   const result = outcome(run, situation)!;
   const next = nextStep(run, situation);
@@ -138,7 +146,10 @@ function Finished() {
   const skipped = skipReasons(run);
   const base = runConfig ?? config;
   const mode = run.mode === 'update' ? 'update' : 'install';
-  const names = (ids: string[]) => ids.map((id) => itemName(catalog, id)).join(', ');
+  const names = (list: RunItem[]) => list.map((i) => nameOf(catalog, i)).join(', ');
+  // Without a restart, all of Linux waits for the same reason.
+  const group = (list: RunItem[]) =>
+    list.length > 4 && list.every((i) => i.side === 'wsl') ? `${list.length} items in Linux` : shortList(list.map((i) => nameOf(catalog, i)), 8);
   const open = (file: 'log' | 'report' | 'backups') => void attempt('The file could not be opened', () => backend.openRunFile(file));
   const counts = Object.entries(STATUS)
     .map(([status, [, , label]]) => ({ label, n: run.items.filter((i) => i.status === status).length }))
@@ -152,7 +163,7 @@ function Finished() {
     <button
       type="button"
       className={look('retry')}
-      onClick={() => void startRun(exactSetup(catalog, base, retry.map((i) => i.id)), { mode, dryRun: false, unattended: false })}
+      onClick={() => void startRun(exactSetup(catalogs[base.toolsIn], base, retry.map((i) => i.id)), { mode, dryRun: false, unattended: false })}
     >
       {failed.length === retry.length ? `Retry ${plural(retry.length, 'failed item')}` : `Run the remaining ${plural(retry.length, 'item')}`}
     </button>
@@ -214,7 +225,7 @@ function Finished() {
             )
           }
         >
-          <p>{names(admin.map((i) => i.id))}.</p>
+          <p>{names(admin)}.</p>
           {next === 'admin' && <p>Restart the app as administrator, then run setup again. {retry.length > 0 && 'It also tries again what failed. '}Your choices are kept.</p>}
         </Bar>
       )}
@@ -227,29 +238,31 @@ function Finished() {
         <Bar tone="danger" title={failed.length > 0 ? `${plural(failed.length, 'item')} failed` : 'A part of setup failed'} actions={retryInBar && retryButton}>
           <ul>
             {failed.map((i) => (
-              <li key={i.id}>
-                <strong>{itemName(catalog, i.id)}</strong>: {i.message ?? 'No reason was given. See the log.'}
+              <li key={itemKey(i)}>
+                <strong>{nameOf(catalog, i)}</strong>: {i.message ?? 'No reason was given. See the log.'}
               </li>
             ))}
             {failedSteps.map((s) => (
               <li key={s.id}>
-                <strong>{catalog.component.get(s.id)?.name ?? s.id}</strong>: {s.message}
+                <strong>{stepName(catalog, s)}</strong>: {s.message}
               </li>
             ))}
           </ul>
         </Bar>
       )}
       {skipped.length > 0 && (
-        <Bar tone="info" title={`${plural(skipped.reduce((n, s) => n + s.ids.length, 0), 'item was', 'items were')} skipped`}>
+        <Bar tone="info" title={`${plural(skipped.reduce((n, s) => n + s.items.length, 0), 'item was', 'items were')} skipped`}>
           <ul>
-            {skipped.map(({ reason: why, ids }) => (
+            {skipped.map(({ reason: why, items }) => (
               <li key={why}>
-                <strong>{names(ids)}</strong>: {why}
+                <strong>{group(items)}</strong>: {why}
               </li>
             ))}
           </ul>
         </Bar>
       )}
+
+      {!run.dryRun && <LinuxPassword />}
 
       {counts.length > 0 && (
         <div className="row row--wrap row--between">
@@ -290,7 +303,9 @@ function Details() {
   const { catalog } = useCatalog();
   const [chosen, setChosen] = useState<{ run: number; id: string } | null>(null);
   const item = chosen?.run === run.startedAt ? chosen.id : null;
-  const current = run.items.find((i) => i.status === 'running')?.id;
+  const running = run.items.find((i) => i.status === 'running');
+  const current = running && itemKey(running);
+  const chosenItem = run.items.find((i) => itemKey(i) === item);
   const list = useRef<HTMLDivElement>(null);
   const hovered = useRef(false);
 
@@ -315,21 +330,22 @@ function Details() {
         >
           {run.steps.length === 0 && <p style={{ padding: 12 }}>{run.phase === 'running' ? 'Making a plan' : 'Nothing was planned.'}</p>}
           {run.steps.map((step) => (
-            <section key={step.id} aria-label={catalog.component.get(step.id)?.name ?? step.id}>
-              <h3 className="run__step">{catalog.component.get(step.id)?.name ?? step.name ?? step.id}</h3>
+            <section key={step.id} aria-label={stepName(catalog, step)}>
+              <h3 className="run__step">{stepName(catalog, step)}</h3>
               {run.items
-                .filter((i) => i.component === step.id)
+                .filter((i) => stepOf(i) === step.id)
                 .map((i) => {
                   const [Icon, tone, label] = STATUS[i.status];
+                  const key = itemKey(i);
                   return (
                     <button
-                      key={i.id}
+                      key={key}
                       type="button"
-                      data-item={i.id}
+                      data-item={key}
                       className="run__item"
-                      aria-pressed={item === i.id}
+                      aria-pressed={item === key}
                       title={i.message ?? undefined}
-                      onClick={() => setChosen(item === i.id ? null : { run: run.startedAt, id: i.id })}
+                      onClick={() => setChosen(item === key ? null : { run: run.startedAt, id: key })}
                     >
                       <Icon size={16} className={`icon icon--${tone} ${i.status === 'running' ? 'spin' : ''}`} aria-hidden />
                       <span className="grow">{itemName(catalog, i.id)}</span>
@@ -341,7 +357,7 @@ function Details() {
           ))}
         </div>
       </div>
-      <LogPanel item={item} onClearItem={() => setChosen(null)} />
+      <LogPanel item={item} name={chosenItem ? nameOf(catalog, chosenItem) : null} onClearItem={() => setChosen(null)} />
     </div>
   );
 }

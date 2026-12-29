@@ -1,9 +1,9 @@
-import type { LogLevel, RunEvent } from './run';
+import { itemKey, type LogLevel, type RunEvent } from './run';
 
 export interface LogLine {
   level: LogLevel;
   text: string;
-  /** The item being handled when the line was printed. */
+  /** The key of the item being handled when the line was printed. */
   item: string | null;
 }
 
@@ -27,7 +27,7 @@ export class LogStore {
         this.item = null;
         changed = true;
       } else if (event.type === 'itemStart') {
-        this.item = event.id;
+        this.item = itemKey(event);
       } else if (event.type === 'itemDone' || event.type === 'stepDone') {
         this.item = null;
       }

@@ -1,15 +1,15 @@
 import { Search, X } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useApp } from '../app-state';
-import { itemName } from '../core/catalog';
 import { CopyButton } from './ui';
 
 const ROW = 18;
 const OVERSCAN = 20;
 
 /** The whole log, of which only the visible lines are drawn. */
-export function LogPanel({ item, onClearItem }: { item: string | null; onClearItem: () => void }) {
-  const { logs, catalog } = useApp();
+/** `item` is the key of the only item whose lines are shown, and `name` what to call it. */
+export function LogPanel({ item, name, onClearItem }: { item: string | null; name: string | null; onClearItem: () => void }) {
+  const { logs } = useApp();
   const version = useSyncExternalStore(logs.subscribe, logs.snapshot);
   const [text, setText] = useState('');
   const [problems, setProblems] = useState(false);
@@ -54,7 +54,7 @@ export function LogPanel({ item, onClearItem }: { item: string | null; onClearIt
       {item && (
         <div className="log__tools">
           <span className="grow">
-            Showing <strong>{catalog ? itemName(catalog, item) : item}</strong> only
+            Showing <strong>{name}</strong> only
           </span>
           <button type="button" className="btn btn--small" onClick={onClearItem}>
             <X size={14} aria-hidden />

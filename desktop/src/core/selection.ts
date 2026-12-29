@@ -11,6 +11,10 @@ export interface Selection {
   has: (id: string) => boolean;
   /** Items nobody chose: they are here because something else needs them. */
   added: string[];
+  /** Those that go into Linux, on their own or as well. */
+  inLinux: string[];
+  /** Chosen by name, but only offered where the tools do not go now. */
+  elsewhere: string[];
 }
 
 /**
@@ -66,6 +70,8 @@ export function resolveSelection(catalog: Catalog, config: SelectionConfig): Sel
     items: catalog.items.filter((i) => items.has(i.id)).map((i) => i.id),
     has: (id) => items.has(id),
     added: catalog.items.filter((i) => items.has(i.id) && !chosen.has(i.id)).map((i) => i.id),
+    inLinux: catalog.items.filter((i) => items.has(i.id) && i.sides.includes('wsl')).map((i) => i.id),
+    elsewhere: config.includeItems.filter((id) => catalog.elsewhere.has(id) && !config.excludeItems.includes(id)),
   };
 }
 
