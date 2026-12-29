@@ -1,4 +1,4 @@
-import { FileUp, ShieldCheck } from 'lucide-react';
+import { FileUp, LoaderCircle, ShieldCheck } from 'lucide-react';
 import { useApp, useCatalog } from '../../app-state';
 import { Bar, Command, plural, shortList, Switch } from '../../components/ui';
 import { linuxProblem, sideState } from '../../core/audit';
@@ -23,7 +23,7 @@ const needsAdmin = ({ item, side }: Entry) => side === 'windows' && item.require
 const kind = (list: Entry[], of: CatalogItem['kind']) => list.filter((e) => e.item.kind === of);
 
 export function ReviewStep({ unattended, onUnattended }: ReviewProps) {
-  const { audit, backend, config, attempt, notify, go, startup, restartAsAdmin, run, restart, otherUser } = useApp();
+  const { audit, auditing, backend, config, attempt, notify, go, startup, restartAsAdmin, run, restart, otherUser } = useApp();
   const { catalog, selection } = useCatalog();
 
   // An item on both sides is listed on each.
@@ -43,6 +43,7 @@ export function ReviewStep({ unattended, onUnattended }: ReviewProps) {
 
   const problems = [...Object.values(validateOptions(config)), distro.problem].filter((p) => p !== null);
   const running = run.phase === 'running';
+  const checking = auditing && missing.some((e) => sideState(audit, e.item.id, e.side) === 'unknown');
 
   const exportSetup = () =>
     attempt('The setup could not be exported', async () => {
@@ -105,6 +106,12 @@ export function ReviewStep({ unattended, onUnattended }: ReviewProps) {
       </div>
 
       <div className="stack">
+        {checking && (
+          <p className="row muted" role="status">
+            <LoaderCircle size={16} className="icon spin" aria-hidden />
+            Checking what is already in place. These lists can still change.
+          </p>
+        )}
         <ItemList title={linux ? 'Install in Windows' : 'Install'} entries={kind(inWindows, 'tool')} />
         <ItemList title={linux ? 'Set up in Windows' : 'Set up'} entries={kind(inWindows, 'setting')} />
         <ItemList title={`Install in ${distro.target?.name ?? 'Linux'}`} entries={kind(inLinux, 'tool')} />
