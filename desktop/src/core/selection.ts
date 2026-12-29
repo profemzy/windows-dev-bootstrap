@@ -22,7 +22,7 @@ export function resolveSelection(catalog: Catalog, config: SelectionConfig): Sel
     if (!catalog.component.has(id)) throw new Error(`"${id}" is not a known component.`);
   }
   for (const id of [...config.includeItems, ...config.excludeItems]) {
-    if (!catalog.item.has(id)) throw new Error(`"${id}" is not a known tool or setting.`);
+    if (!catalog.item.has(id) && !catalog.elsewhere.has(id)) throw new Error(`"${id}" is not a known tool or setting.`);
   }
   const profile = catalog.profiles.find((p) => p.id === config.profile);
   if (!profile) throw new Error(`"${config.profile}" is not a known role.`);
@@ -42,9 +42,9 @@ export function resolveSelection(catalog: Catalog, config: SelectionConfig): Sel
   }
 
   // 3. The user's own choices.
-  for (const id of config.includeItems) items.add(id);
+  const explicit = new Set(config.includeItems.filter((id) => catalog.item.has(id) && !config.excludeItems.includes(id)));
+  for (const id of explicit) items.add(id);
   for (const id of config.excludeItems) items.delete(id);
-  const explicit = new Set(config.includeItems.filter((id) => !config.excludeItems.includes(id)));
 
   // 4. Exclusive groups, then requirements, then the groups again in case a requirement joined one.
   applyExclusiveGroups(catalog, items, explicit);

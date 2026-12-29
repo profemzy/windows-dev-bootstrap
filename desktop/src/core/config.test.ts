@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildCommand } from './command';
 import { DEFAULT_CONFIG, normalise, parseSetup, restoreSetup, validateOptions, type SetupConfig } from './config';
-import { small } from './test-catalog';
+import { real, small } from './test-catalog';
 
 const setup = (partial: Partial<SetupConfig> = {}): SetupConfig => ({ ...DEFAULT_CONFIG, ...partial });
 const run = { mode: 'install', dryRun: false, unattended: false } as const;
@@ -20,7 +20,7 @@ describe('importing a setup', () => {
     const result = read({ profile: ' DevOps ', skip: 'windows, shelltools', devDrive: 'd:', projectsDir: 'D:\\Code\\', pythonVersion: 3.12, distroName: '' });
     expect(result).toMatchObject({
       ok: true,
-      config: { profile: 'devops', skip: ['windows', 'shelltools'], devDrive: 'D', projectsDir: 'D:\\Code', pythonVersion: '3.12', distroName: 'Ubuntu' },
+      config: { profile: 'devops', skip: ['windows', 'shelltools'], devDrive: 'D', projectsDir: 'D:\\Code', pythonVersion: '3.12', distroName: 'auto' },
     });
   });
 
@@ -108,5 +108,20 @@ describe('restoring the draft', () => {
     expect(restoreSetup(setup({ profile: 'wizard', includeItems: ['zed'] }), small)).toEqual({ config: setup({ includeItems: ['zed'] }), dropped: ['wizard'] });
     expect(restoreSetup(setup({ includeItems: ['podman', 'zed', 'docker-desktop'] }), small).config.includeItems).toEqual(['zed']);
     for (const junk of [null, 'x', { skip: 3, profile: {}, includeItems: [1] }]) expect(restoreSetup(junk, small)).toEqual({ config: setup(), dropped: [] });
+  });
+});
+
+describe('a setup for tools in Linux', () => {
+  it('is refused, because ignoring it would install everything on Windows', () => {
+    const result = parseSetup('{"toolsIn":"WSL"}', real);
+    expect(result).toMatchObject({ ok: false, errors: [expect.stringContaining('Install-All.ps1')] });
+    expect(parseSetup('{"toolsIn":"macos"}', real).ok).toBe(false);
+  });
+
+  it('may name tools of both modes when it is for Windows', () => {
+    const text = '{"toolsIn":"windows","includeItems":["docker-engine","docker-cli"]}';
+    const result = parseSetup(text, real);
+    expect(result).toMatchObject({ ok: true, warnings: [] });
+    if (result.ok) expect(restoreSetup(result.config, real)).toEqual({ config: result.config, dropped: [] });
   });
 });

@@ -67,6 +67,45 @@ function New-DirectoryIfMissing {
     return $true
 }
 
+function Get-RunChange {
+    <# .SYNOPSIS What this run changed, for going back: { createdDistribution; createdLinuxUser; files }. #>
+    param([Parameter(Mandatory = $true)][PSCustomObject]$Context)
+    $state = Get-RunState -Context $Context
+    if (-not $state.ContainsKey('Changes')) {
+        $state['Changes'] = [PSCustomObject]@{ createdDistribution = $null; createdLinuxUser = $null; files = (New-Object System.Collections.ArrayList) }
+    }
+    return $state['Changes']
+}
+
+function Save-RunChange {
+    # Next to the log, after every change and not at the end, so that a run that was stopped leaves it behind.
+    param([Parameter(Mandatory = $true)][PSCustomObject]$Context)
+    if (-not $global:WinDevState.LogPath) { return }
+    $path = Join-Path (Split-Path -Parent $global:WinDevState.LogPath) 'changes.json'
+    try {
+        [System.IO.File]::WriteAllText($path, (ConvertTo-AsciiJson -InputObject (Get-RunChange -Context $Context)))
+    } catch {
+        Write-LogWarn "Could not write ${path}: $($_.Exception.Message)"
+    }
+}
+
+function Add-ChangedFile {
+    <# .SYNOPSIS Records a file that this run changed. No backup means that the run created it. #>
+    param(
+        [Parameter(Mandatory = $true)][PSCustomObject]$Context,
+        [Parameter(Mandatory = $true)][string]$Path,
+        [AllowNull()][AllowEmptyString()][string]$Backup,
+        [ValidateSet('windows', 'wsl')][string]$Side = 'windows'
+    )
+    if ($Context.DryRun) { return }
+    $files = (Get-RunChange -Context $Context).files
+    if (@($files | Where-Object { $_.path -ceq $Path -and $_.side -eq $Side }).Count -gt 0) { return }
+    $copy = $null
+    if ($Backup) { $copy = $Backup }
+    [void]$files.Add([PSCustomObject][ordered]@{ side = $Side; path = $Path; backup = $copy })
+    Save-RunChange -Context $Context
+}
+
 function Backup-UserFile {
     <#
     .SYNOPSIS
@@ -96,6 +135,7 @@ function Backup-UserFile {
     $entries += [PSCustomObject][ordered]@{ original = $original; backup = $backup }
     [System.IO.File]::WriteAllText($manifestPath, (ConvertTo-Json -InputObject @($entries)), (New-Object System.Text.UTF8Encoding($false)))
     Write-LogInfo "Backed up $original to $backup"
+    Add-ChangedFile -Context $Context -Path $original -Backup $backup
     return $backup
 }
 
@@ -113,7 +153,9 @@ function Write-UserFileText {
     $parent = Split-Path -Parent $Path
     if ($parent) { [void](New-DirectoryIfMissing -Context $Context -Path $parent) }
     [void](Backup-UserFile -Context $Context -Path $Path)
-    [System.IO.File]::WriteAllText((ConvertTo-FullPath -Path $Path), $Text, $Encoding)
+    $full = ConvertTo-FullPath -Path $Path
+    if (-not (Test-Path -LiteralPath $Path)) { Add-ChangedFile -Context $Context -Path $full }
+    [System.IO.File]::WriteAllText($full, $Text, $Encoding)
 }
 
 function Write-TextFileIfChanged {

@@ -18,12 +18,15 @@ function Write-LogLine {
     <#
     .SYNOPSIS
         Writes one line to the console and to the run log. Never writes to the pipeline.
+    .PARAMETER FileOnly
+        For details that help to explain a failure later, and that nobody wants to watch.
     #>
     param(
         [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Line,
-        [ConsoleColor]$Color
+        [ConsoleColor]$Color,
+        [switch]$FileOnly
     )
-    if (-not $global:WinDevState.Quiet) {
+    if (-not $global:WinDevState.Quiet -and -not $FileOnly) {
         if ($PSBoundParameters.ContainsKey('Color')) {
             Write-Host $Line -ForegroundColor $Color
         } else {
@@ -113,6 +116,27 @@ function Write-GuiEvent {
     )
     if (Test-GuiMode) {
         Write-StdoutLine -Line ("@@WINDEV_${Type}@@" + (ConvertTo-AsciiJson -InputObject $Payload -Compress))
+    }
+}
+
+function Read-Choice {
+    <#
+    .SYNOPSIS
+        Asks which of several names to use, on the console. Enter takes the first. Throws at the end of input.
+    #>
+    param(
+        [Parameter(Mandatory = $true)][string]$Prompt,
+        [Parameter(Mandatory = $true)][string[]]$Option
+    )
+    Write-Host $Prompt
+    for ($i = 0; $i -lt $Option.Count; $i++) { Write-Host "  $($i + 1). $($Option[$i])" }
+    while ($true) {
+        Write-Host "Enter 1 to $($Option.Count) [1] " -NoNewline
+        $answer = Read-StdinLine
+        if ($null -eq $answer) { Write-Host ''; throw 'No input is available, so nothing was chosen.' }
+        $answer = $answer.Trim()
+        if (-not $answer) { return $Option[0] }
+        if ($answer -match '\A\d{1,3}\z' -and [int]$answer -ge 1 -and [int]$answer -le $Option.Count) { return $Option[[int]$answer - 1] }
     }
 }
 

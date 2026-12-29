@@ -30,7 +30,7 @@ export const DEFAULT_CONFIG: Readonly<SetupConfig> = {
   devDrive: 'auto',
   projectsDir: '',
   wslVersion: 2,
-  distroName: 'Ubuntu',
+  distroName: 'auto',
   nodeVersion: 'lts',
   pythonVersion: '3.13',
   gitUserName: '',
@@ -123,6 +123,11 @@ export function parseSetup(text: string, catalog: Catalog): ImportResult {
       } else {
         errors.push(`"${key}" must be a list of ids.`);
       }
+    } else if (key === 'toolsIn') {
+      const place = typeof value === 'string' ? value.trim().toLowerCase() : value;
+      // Ignoring it would install everything on Windows, which is not what the file asks for.
+      if (place === 'wsl') errors.push('This setup installs its tools in Linux, which the app cannot do yet. Use it with Install-All.ps1 -ConfigFile.');
+      else if (place !== 'windows' && place !== '') errors.push('"toolsIn" must be windows or wsl.');
     } else if (key === 'wslVersion') {
       if (value === 1 || value === 2) draft.wslVersion = value;
       else errors.push('"wslVersion" must be 1 or 2.');
@@ -161,7 +166,8 @@ export function restoreSetup(raw: unknown, catalog: Catalog): { config: SetupCon
   }
   if (saved.wslVersion === 1) draft.wslVersion = 1;
   for (const field of LISTS) {
-    const known: ReadonlyMap<string, unknown> = field === 'components' || field === 'skip' ? catalog.component : catalog.item;
+    const parts = field === 'components' || field === 'skip';
+    const known = { has: (id: string) => (parts ? catalog.component.has(id) : catalog.item.has(id) || catalog.elsewhere.has(id)) };
     const ids = (Array.isArray(saved[field]) ? saved[field] : []).filter((id): id is string => typeof id === 'string');
     draft[field] = [...new Set(ids.filter((id) => known.has(id)))];
     dropped.push(...ids.filter((id) => !known.has(id)));
@@ -174,7 +180,7 @@ export function restoreSetup(raw: unknown, catalog: Catalog): { config: SetupCon
     resolveSelection(catalog, draft);
   } catch {
     // Items that did not exclude each other before do now. The role decides again.
-    const clash = draft.includeItems.filter((id) => catalog.item.get(id)!.exclusiveGroup);
+    const clash = draft.includeItems.filter((id) => catalog.item.get(id)?.exclusiveGroup);
     dropped.push(...clash);
     draft.includeItems = draft.includeItems.filter((id) => !clash.includes(id));
   }

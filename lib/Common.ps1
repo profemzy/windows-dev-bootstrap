@@ -27,7 +27,8 @@
         }
 
     $Context: RepoRoot, Component, Items, Config, Mode, DryRun, NonInteractive, IsAdmin, Architecture,
-    ElevatedAsOtherUser, DevDriveRoot, ToolsBin, ProjectsDir, BackupDir (and State, private to the library).
+    ElevatedAsOtherUser, DevDriveRoot, ToolsBin, ProjectsDir, BackupDir,
+    LinuxItems (ids that go into Linux in this run) (and State, private to the library).
 
     Mode is install or update, and also 'audit': the engine then runs the same scripts with DryRun = $true,
     and Invoke-CatalogItem only evaluates -Test (or the catalog check). So -Test must be read-only, and
@@ -52,6 +53,9 @@
     PROCESSES
       Invoke-Native          -FilePath [-ArgumentList] [-AllowedExitCodes] [-Quiet]
                              Returns { ExitCode; Output }. Throws on other codes only if -AllowedExitCodes is given.
+      Invoke-NativeStream    -FilePath [-ArgumentList] [-OnLine {}] [-StandardInput] [-TimeoutSeconds]
+                             For output that must be read exactly, line by line, as UTF-8.
+      Invoke-Wsl             -Distro -ArgumentList [-User] [-Quiet]   one program in Linux, without a shell
 
     FILES AND SETTINGS (dry-run aware, no-op when unchanged, back up first; return $true when changed)
       Backup-UserFile            -Context -Path              returns the backup path or $null
@@ -78,7 +82,7 @@
 
 Set-StrictMode -Version Latest
 
-$windevLibParts = @('Log.ps1', 'System.ps1', 'Native.ps1', 'Files.ps1', 'Packages.ps1', 'Items.ps1', 'Catalog.ps1', 'Audit.ps1', 'Engine.ps1')
+$windevLibParts = @('Log.ps1', 'System.ps1', 'Native.ps1', 'Files.ps1', 'Packages.ps1', 'Items.ps1', 'Catalog.ps1', 'Linux.ps1', 'Audit.ps1', 'Engine.ps1')
 foreach ($windevLibPart in $windevLibParts) {
     . (Join-Path $PSScriptRoot $windevLibPart)
 }

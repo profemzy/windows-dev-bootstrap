@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import cases from '../../../tests/fixtures/selection-cases.json';
-import { DEFAULT_CONFIG, type SetupConfig } from './config';
+import smallFile from '../../../tests/fixtures/selection-catalog.json';
+import wslFile from '../../../tests/fixtures/selection-catalog-wsl.json';
+import { itemSides, loadCatalog, type ToolsIn } from './catalog';
+import { parseSetup, DEFAULT_CONFIG, type SetupConfig } from './config';
 import {
   chooseProfile,
   clearComponent,
@@ -18,16 +21,29 @@ const setup = (partial: Partial<SetupConfig> = {}): SetupConfig => ({ ...DEFAULT
 const sorted = (ids: readonly string[]) => [...ids].sort();
 const items = (config: SetupConfig, catalog = small) => sorted(resolveSelection(catalog, config).items);
 
+const files: Record<string, unknown> = { 'selection-catalog.json': smallFile, 'selection-catalog-wsl.json': wslFile };
+
 describe('shared cases with the engine', () => {
   it.each(cases)('$name', (test) => {
-    const config = setup(test.config as Partial<SetupConfig>);
-    if (test.expectError) {
-      expect(() => resolveSelection(small, config)).toThrow();
+    const { toolsIn = 'windows', ...rest } = test.config as Partial<SetupConfig> & { toolsIn?: ToolsIn };
+    const config = setup(rest);
+    if (test.expectError && (config.wslVersion === 1 || !['windows', 'wsl'].includes(toolsIn))) {
+      // A problem with the options, which the engine finds before it looks at the catalog.
+      expect(parseSetup(JSON.stringify(test.config), loadCatalog(files[test.catalog])).ok).toBe(false);
       return;
     }
-    const selection = resolveSelection(small, config);
+    const catalog = loadCatalog(files[test.catalog], toolsIn);
+    if (test.expectError) {
+      expect(() => resolveSelection(catalog, config)).toThrow();
+      return;
+    }
+    const selection = resolveSelection(catalog, config);
     expect(sorted(selection.components)).toEqual(sorted(test.expectComponents!));
     expect(sorted(selection.items)).toEqual(sorted(test.expectItems!));
+    if (test.expectSides) {
+      const sides = selection.items.flatMap((id) => itemSides(catalog.item.get(id)!, toolsIn).map((side) => `${id}:${side}`));
+      expect(sorted(sides)).toEqual(sorted(test.expectSides));
+    }
   });
 });
 
@@ -37,6 +53,12 @@ describe('the shipped catalog', () => {
     expect(selection.items.length).toBeGreaterThan(0);
     const order = selection.components.map((id) => real.component.get(id)!.order);
     expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it.each(real.profiles.map((p) => p.id))('offers nothing that only Linux has: %s', (profile) => {
+    const { items: ids } = resolveSelection(real, setup({ profile, includeItems: ['docker-engine', 'zsh'] }));
+    expect(ids.filter((id) => real.elsewhere.has(id) || !real.item.has(id))).toEqual([]);
+    expect([...real.elsewhere]).toEqual(expect.arrayContaining(['docker-engine', 'git-credentials', 'zsh']));
   });
 
   it('can turn every item on and off again', () => {

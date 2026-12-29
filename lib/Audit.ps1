@@ -1,9 +1,19 @@
 # The read-only report behind -Mode audit. Loaded by Common.ps1.
 
 function Get-WslInfo {
-    <# .SYNOPSIS { available; distros }, starting wsl.exe only when the real one is installed. #>
-    $info = [ordered]@{ available = $false; distros = @() }
+    <#
+    .SYNOPSIS
+        { available; virtualization; policyBlocked; defaultUser; systemd; distros }, starting wsl.exe only when the
+        real one is installed.
+    .DESCRIPTION
+        defaultUser and systemd are about the distribution in the config. They stay $null unless it is running, or
+        its tools are wanted, because asking starts it.
+    #>
+    param([Parameter(Mandatory = $true)][PSCustomObject]$Config)
+    $info = [ordered]@{ available = $false; virtualization = $null; policyBlocked = $null; defaultUser = $null; systemd = $null; distros = @() }
     if (-not (Test-IsWindows)) { return $info }
+    $info.virtualization = Test-VirtualizationEnabled
+    $info.policyBlocked = Test-WslPolicyBlocked
     $package = Test-WslPackageInstalled
     # LxssManager is the older WSL that is part of Windows.
     $info.available = ($package -or $null -ne (Get-Service -Name 'LxssManager' -ErrorAction SilentlyContinue))
@@ -24,13 +34,38 @@ function Get-WslInfo {
     $info.distros = @(foreach ($distro in $distros) {
             $state = $null
             if ($null -ne $running) { $state = 'Stopped'; if ($running -contains $distro.Name) { $state = 'Running' } }
-            [ordered]@{ name = $distro.Name; state = $state; version = $distro.Version; isDefault = $distro.IsDefault }
+            [ordered]@{ name = $distro.Name; state = $state; version = $distro.Version; isDefault = $distro.IsDefault; isUbuntu = $distro.IsUbuntu }
         })
+    $chosen = @($info.distros | Where-Object { $_.name -eq $Config.distroName })
+    if ($package -and $info.policyBlocked -ne $true -and $chosen.Count -gt 0 -and ($chosen[0].state -eq 'Running' -or $Config.toolsIn -eq 'wsl')) {
+        $fact = Get-WslDistroFact -Distro $chosen[0].name
+        $info.defaultUser = $fact.DefaultUser
+        $info.systemd = $fact.Systemd
+    }
     return $info
+}
+
+function Test-VirtualizationEnabled {
+    <#
+    .SYNOPSIS
+        Whether this PC can run virtual machines now. $null when Windows does not say.
+    .DESCRIPTION
+        Once a hypervisor runs, Windows no longer reports what the firmware offers. On ARM64 it never does.
+    #>
+    try {
+        if ((Get-CimInstance -ClassName Win32_ComputerSystem -Property HypervisorPresent -ErrorAction Stop).HypervisorPresent) { return $true }
+        if ((Get-SystemArchitecture) -eq 'arm64') { return $null }
+        $firmware = @(Get-CimInstance -ClassName Win32_Processor -Property VirtualizationFirmwareEnabled -ErrorAction Stop)[0].VirtualizationFirmwareEnabled
+        if ($null -eq $firmware) { return $null }
+        return [bool]$firmware
+    } catch {
+        return $null
+    }
 }
 
 function Get-SystemReport {
     <# .SYNOPSIS The 'system' part of the audit document. A probe that fails gives $null. #>
+    param([Parameter(Mandatory = $true)][PSCustomObject]$Config)
     $probe = {
         param([scriptblock]$Block)
         try { & $Block } catch { $null }
@@ -39,6 +74,7 @@ function Get-SystemReport {
     $osName = & $probe { if (Test-IsWindows) { (Get-CimInstance -ClassName Win32_OperatingSystem -Property Caption -ErrorAction Stop).Caption.Trim() } }
     if (-not $osName) { $osName = [string](Get-RegistryValue -Path $currentVersion -Name 'ProductName') }
     if (-not $osName) { $osName = [Environment]::OSVersion.Platform.ToString() }
+    $memory = & $probe { if (Test-IsWindows) { [math]::Round((Get-CimInstance -ClassName Win32_ComputerSystem -Property TotalPhysicalMemory -ErrorAction Stop).TotalPhysicalMemory / 1GB, 1) } }
     $winget = Get-WinGetVersion
     $sshAgent = & $probe { if (Test-IsWindows) { @(Get-Service -Name 'ssh-agent' -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Running' }).Count -gt 0 } }
     $asFlag = {
@@ -50,6 +86,7 @@ function Get-SystemReport {
         osVersion         = [string](Get-RegistryValue -Path $currentVersion -Name 'DisplayVersion')
         build             = [Environment]::OSVersion.Version.Build
         architecture      = Get-SystemArchitecture
+        memoryGb          = $memory
         hostname          = [Environment]::MachineName
         username          = [Environment]::UserName
         isAdmin           = Test-IsAdmin
@@ -61,23 +98,27 @@ function Get-SystemReport {
         sshAgentRunning   = $sshAgent
         rebootPending     = Test-RebootPending
         drives            = @(Get-FixedDriveInfo)
-        wsl               = Get-WslInfo
+        wsl               = Get-WslInfo -Config $Config
     }
 }
 
 function Get-ItemReport {
     <#
     .SYNOPSIS
-        The state of every catalog item, by running each component script in audit mode. An item its script did
-        not report, for example because the script failed, falls back to the catalog check.
+        The state of every item that this mode offers, once for each side it lives on. On Windows by running each
+        component script in audit mode. An item its script did not report, for example because the script failed,
+        falls back to the catalog check.
     #>
     param(
         [Parameter(Mandatory = $true)][PSCustomObject]$Catalog,
         [Parameter(Mandatory = $true)][PSCustomObject]$Context
     )
+    $toolsIn = [string]$Context.Config.toolsIn
+    $onWindows = @($Catalog.items | Where-Object { @(Get-ItemSide -Item $_ -ToolsIn $toolsIn) -contains 'windows' })
+    $inLinux = @($Catalog.items | Where-Object { @(Get-ItemSide -Item $_ -ToolsIn $toolsIn) -contains 'wsl' })
     foreach ($component in $Catalog.components) {
         $Context.Component = $component
-        $Context.Items = @($Catalog.items | Where-Object { $_.component -eq $component.id })
+        $Context.Items = @($onWindows | Where-Object { $_.component -eq $component.id })
         if ($Context.Items.Count -eq 0) { continue }
         try {
             & (Join-Path $Context.RepoRoot $component.script) -Context $Context 3>$null 6>$null | Out-Null
@@ -87,7 +128,7 @@ function Get-ItemReport {
     }
     $reported = @{}
     foreach ($entry in (Get-RunState -Context $Context).Results) { $reported[$entry.id] = $entry }
-    foreach ($item in $Catalog.items) {
+    foreach ($item in $onWindows) {
         if (-not $reported.ContainsKey($item.id)) {
             $status = 'unknown'; $version = $null; $path = $null
             try {
@@ -99,10 +140,11 @@ function Get-ItemReport {
             } catch {
                 [Console]::Error.WriteLine("audit: $($item.id): $($_.Exception.Message)")
             }
-            $reported[$item.id] = [PSCustomObject][ordered]@{ id = $item.id; status = $status; version = $version; path = $path }
+            $reported[$item.id] = [PSCustomObject][ordered]@{ id = $item.id; side = 'windows'; status = $status; version = $version; path = $path }
         }
         $reported[$item.id]
     }
+    Get-LinuxItemReport -Context $Context -Items $inLinux
 }
 
 function Write-AuditText {
@@ -117,14 +159,15 @@ function Write-AuditText {
         if ($drive.isDevDrive) { $kind = ', Dev Drive' }
         Write-Host "Drive $($drive.letter): $($drive.fileSystem)$kind, $($drive.freeGb) GB free of $($drive.sizeGb) GB"
     }
-    $byId = @{}
-    foreach ($entry in $Report.items) { $byId[$entry.id] = $entry }
     foreach ($component in $Catalog.components) {
         Write-Host ''
         Write-Host $component.name -ForegroundColor White
         foreach ($item in @($Catalog.items | Where-Object { $_.component -eq $component.id })) {
-            $entry = $byId[$item.id]
-            Write-Host ('  {0,-10} {1,-28} {2}' -f $entry.status, $item.id, $entry.version)
+            foreach ($entry in @($Report.items | Where-Object { $_.id -eq $item.id })) {
+                $where = ''
+                if ($entry.side -eq 'wsl') { $where = ' (Linux)' }
+                Write-Host ('  {0,-10} {1,-28} {2}' -f $entry.status, ($item.id + $where), $entry.version)
+            }
         }
     }
 }

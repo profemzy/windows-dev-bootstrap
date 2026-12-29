@@ -16,6 +16,7 @@ if ($wslVersion -eq 1) { $wslFeature = 'Microsoft-Windows-Subsystem-Linux' }
 # An audit lists every item, which says nothing about the engine the user chose.
 $selected = @()
 if ($Context.Mode -ne 'audit') { $selected = @($Context.Items | ForEach-Object { $_.id }) }
+$needsMirrored = (@($Context.LinuxItems) -contains 'chrome-link')
 $state = @{ RestartNeeded = $false }
 
 # wsl.exe writes UTF-16 unless told otherwise.
@@ -46,7 +47,12 @@ function Get-ConvertHint {
     return "$distro is installed, but not as WSL $wslVersion. To convert it, back it up and run: wsl --set-version $distro $wslVersion"
 }
 
+function Assert-WslAllowed {
+    if (Test-WslPolicyBlocked) { throw 'A policy of your organisation does not allow WSL. Ask your administrator.' }
+}
+
 function Enable-Wsl {
+    Assert-WslAllowed
     $feature = Get-WindowsOptionalFeature -Online -FeatureName $wslFeature
     if ($null -eq $feature) { throw "This edition of Windows does not offer the '$wslFeature' feature." }
     if ([string]$feature.State -eq 'EnablePending') {
@@ -69,19 +75,35 @@ function Enable-Wsl {
 }
 
 function Install-Distro {
+    Assert-WslAllowed
     if ($state.RestartNeeded) { return (New-ItemResult 'skipped' "Restart Windows, then run this again to install $distro.") }
     if (-not (Test-WslReady)) {
         if (-not $Context.IsAdmin) { return (New-ItemResult 'needs-admin' 'WSL is not enabled yet, and enabling it needs administrator rights.') }
         return (New-ItemResult 'failed' 'WSL is not ready, so the distribution cannot be installed.')
     }
+    if (Test-WslDistroUnfinished -Name $distro) {
+        return (New-ItemResult 'failed' "Windows is still installing $distro, or was interrupted. Wait a few minutes and run this again. If it stays like this, nothing in it can be used, and 'wsl --unregister $distro' clears it.")
+    }
     # Set here and not when WSL is enabled, because WSL may have been on this PC already, with 1 as its default.
     # Some distributions refuse '--install --version'.
     [void](Invoke-Native -FilePath 'wsl.exe' -ArgumentList @('--set-default-version', "$wslVersion") -AllowedExitCodes 0)
+    # Recorded first: a run that is stopped now may leave the distribution behind.
+    $changes = Get-RunChange -Context $Context
+    $changes.createdDistribution = $distro
+    Save-RunChange -Context $Context
     $install = Invoke-Native -FilePath 'wsl.exe' -ArgumentList @('--install', '--distribution', $distro, '--no-launch')
     if ($install.ExitCode -ne 0) {
+        if (-not (Test-DistroInstalled)) { $changes.createdDistribution = $null; Save-RunChange -Context $Context }
         throw "Could not install '$distro' (code $($install.ExitCode)). 'wsl --list --online' shows the available names. WSL 2 also needs virtualization enabled in the PC's firmware."
     }
     if (Test-OtherWslVersion) { return (New-ItemResult 'failed' (Get-ConvertHint)) }
+    if ($Context.Config.toolsIn -eq 'wsl') {
+        $copy = Copy-LinuxFile -Distro $distro
+        try {
+            $user = Initialize-LinuxSystem -Context $Context -Distro $distro -Copy $copy
+        } finally { Remove-LinuxFile -Distro $distro -Path $copy }
+        return (New-ItemResult 'installed' "Your Linux user is $user.")
+    }
     return (New-ItemResult 'installed' "Run 'wsl --distribution $distro' once to create your Linux user.")
 }
 
@@ -112,9 +134,18 @@ function Install-WslToolset {
 }
 
 function Get-WslConfigText {
-    # Mirrored networking, DNS tunnelling and proxy detection need Windows 11 22H2 and WSL 2.
+    # DNS tunnelling, proxy detection and mirrored networking need Windows 11 22H2 and WSL 2.
     if ($wslVersion -ne 2 -or [Environment]::OSVersion.Version.Build -lt 22621) { return $null }
-    return "[wsl2]`nnetworkingMode=mirrored`ndnsTunneling=true`nautoProxy=true`n"
+    # Mirrored networking has open reports of stalled Docker traffic and VPN trouble, so only the item that cannot
+    # work without it turns it on.
+    $networking = ''
+    if ($needsMirrored) { $networking = "networkingMode=mirrored`n" }
+    return "[wsl2]`n${networking}dnsTunneling=true`nautoProxy=true`n"
+}
+
+function Test-MirroredNetworking {
+    param([string]$Path)
+    return ((Read-TextFile -Path $Path) -match '(?im)^[ \t]*networkingMode[ \t]*=[ \t]*"?mirrored')
 }
 
 function Add-DockerPlugin {
@@ -152,11 +183,17 @@ foreach ($item in $Context.Items) {
         'wsl-config' {
             $wslConfigPath = Join-Path (Get-UserHome) '.wslconfig'
             Invoke-CatalogItem -Context $Context -Item $item -Test {
-                if (Test-Path -LiteralPath $wslConfigPath) { return $true }
+                if (Test-Path -LiteralPath $wslConfigPath) {
+                    if ($needsMirrored -and -not (Test-MirroredNetworking -Path $wslConfigPath)) {
+                        return (New-ItemResult 'skipped' "Your $wslConfigPath was left alone. For the Chrome link, add networkingMode=mirrored under [wsl2] and run: wsl --shutdown")
+                    }
+                    return $true
+                }
                 if ($null -eq (Get-WslConfigText)) { return (New-ItemResult 'skipped' 'The WSL defaults suit this Windows build and WSL version.') }
                 return $false
             } -Install {
                 [void](Write-TextFileIfChanged -Context $Context -Path $wslConfigPath -Content (Get-WslConfigText))
+                if (@(Get-WslDistro).Count -gt 0) { Write-LogInfo 'If Linux is running, save your work in it and run: wsl --shutdown. The new settings apply after that.' }
             }
         }
         'wsl-toolset' {

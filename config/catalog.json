@@ -26,7 +26,8 @@
       "requiresAdmin": true,
       "check": {},
       "install": {"method": "builtin"},
-      "homepage": "https://learn.microsoft.com/windows/dev-drive/"
+      "homepage": "https://learn.microsoft.com/windows/dev-drive/",
+      "place": "windows-mode"
     },
     {
       "id": "workspace-dirs",
@@ -39,7 +40,8 @@
       "requiresAdmin": false,
       "check": {},
       "install": {"method": "builtin"},
-      "homepage": "https://learn.microsoft.com/windows/dev-drive/"
+      "homepage": "https://learn.microsoft.com/windows/dev-drive/",
+      "place": "windows-mode"
     },
     {
       "id": "package-caches",
@@ -52,7 +54,8 @@
       "requiresAdmin": false,
       "check": {},
       "install": {"method": "builtin"},
-      "homepage": "https://learn.microsoft.com/windows/dev-drive/#storing-package-cache-on-dev-drive"
+      "homepage": "https://learn.microsoft.com/windows/dev-drive/#storing-package-cache-on-dev-drive",
+      "place": "windows-mode"
     },
     {
       "id": "developer-mode",
@@ -65,7 +68,8 @@
       "requiresAdmin": true,
       "check": {},
       "install": {"method": "builtin"},
-      "homepage": "https://learn.microsoft.com/windows/apps/get-started/enable-your-device-for-development"
+      "homepage": "https://learn.microsoft.com/windows/apps/get-started/enable-your-device-for-development",
+      "place": "windows"
     },
     {
       "id": "long-paths",
@@ -78,7 +82,8 @@
       "requiresAdmin": true,
       "check": {},
       "install": {"method": "builtin"},
-      "homepage": "https://learn.microsoft.com/windows/win32/fileio/maximum-file-path-limitation"
+      "homepage": "https://learn.microsoft.com/windows/win32/fileio/maximum-file-path-limitation",
+      "place": "windows"
     },
     {
       "id": "show-file-extensions",
@@ -91,7 +96,8 @@
       "requiresAdmin": false,
       "check": {},
       "install": {"method": "builtin"},
-      "homepage": "https://support.microsoft.com/windows/common-file-name-extensions-in-windows-da4a4430-8e76-89c5-59f7-1cdbbc75cb01"
+      "homepage": "https://support.microsoft.com/windows/common-file-name-extensions-in-windows-da4a4430-8e76-89c5-59f7-1cdbbc75cb01",
+      "place": "windows"
     },
     {
       "id": "ssh-agent",
@@ -104,7 +110,8 @@
       "requiresAdmin": true,
       "check": {},
       "install": {"method": "builtin"},
-      "homepage": "https://learn.microsoft.com/windows-server/administration/openssh/openssh_keymanagement"
+      "homepage": "https://learn.microsoft.com/windows-server/administration/openssh/openssh_keymanagement",
+      "place": "windows"
     },
     {
       "id": "windows-terminal",
@@ -118,7 +125,8 @@
       "requiresAdmin": false,
       "check": {"command": "wt"},
       "install": {"method": "winget", "id": "Microsoft.WindowsTerminal"},
-      "homepage": "https://learn.microsoft.com/windows/terminal/"
+      "homepage": "https://learn.microsoft.com/windows/terminal/",
+      "place": "windows"
     },
     {
       "id": "powershell-7",
@@ -132,7 +140,8 @@
       "requiresAdmin": false,
       "check": {"command": "pwsh"},
       "install": {"method": "winget", "id": "Microsoft.PowerShell"},
-      "homepage": "https://learn.microsoft.com/powershell/"
+      "homepage": "https://learn.microsoft.com/powershell/",
+      "place": "windows"
     },
     {
       "id": "nerd-font",
@@ -146,7 +155,8 @@
       "requiresAdmin": false,
       "check": {"paths": ["%LOCALAPPDATA%\\Microsoft\\Windows\\Fonts\\JetBrainsMonoNerdFont-Regular.ttf", "%WINDIR%\\Fonts\\JetBrainsMonoNerdFont-Regular.ttf"]},
       "install": {"method": "builtin"},
-      "homepage": "https://www.nerdfonts.com/"
+      "homepage": "https://www.nerdfonts.com/",
+      "place": "windows"
     },
     {
       "id": "git",
@@ -160,7 +170,8 @@
       "requiresAdmin": false,
       "check": {"command": "git"},
       "install": {"method": "winget", "id": "Git.Git"},
-      "homepage": "https://gitforwindows.org/"
+      "homepage": "https://gitforwindows.org/",
+      "place": "both"
     },
     {
       "id": "git-defaults",
@@ -173,7 +184,8 @@
       "requiresAdmin": false,
       "check": {},
       "install": {"method": "builtin"},
-      "homepage": "https://git-scm.com/docs/git-config"
+      "homepage": "https://git-scm.com/docs/git-config",
+      "place": "both"
     },
     {
       "id": "git-identity",
@@ -186,7 +198,21 @@
       "requiresAdmin": false,
       "check": {},
       "install": {"method": "builtin"},
-      "homepage": "https://git-scm.com/book/en/v2/Getting-Started-First-Time-Git-Setup"
+      "homepage": "https://git-scm.com/book/en/v2/Getting-Started-First-Time-Git-Setup",
+      "place": "both"
+    },
+    {
+      "id": "git-credentials",
+      "component": "windows",
+      "kind": "setting",
+      "name": "Git sign-in shared with Linux",
+      "description": "Lets Git in Linux use the sign-ins that Git Credential Manager keeps on Windows, unless you already chose another helper.",
+      "group": "Git",
+      "default": true,
+      "requiresAdmin": false,
+      "homepage": "https://learn.microsoft.com/windows/wsl/tutorials/wsl-git",
+      "place": "wsl-mode",
+      "wslRequires": ["git"]
     },
     {
       "id": "ripgrep",
@@ -200,7 +226,8 @@
       "requiresAdmin": false,
       "check": {"command": "rg"},
       "install": {"method": "winget", "id": "BurntSushi.ripgrep.MSVC"},
-      "homepage": "https://github.com/BurntSushi/ripgrep"
+      "homepage": "https://github.com/BurntSushi/ripgrep",
+      "place": "follows"
     },
     {
       "id": "fd",
@@ -213,7 +240,8 @@
       "requiresAdmin": false,
       "check": {"command": "fd"},
       "install": {"method": "winget", "id": "sharkdp.fd"},
-      "homepage": "https://github.com/sharkdp/fd"
+      "homepage": "https://github.com/sharkdp/fd",
+      "place": "follows"
     },
     {
       "id": "fzf",
@@ -227,7 +255,8 @@
       "requiresAdmin": false,
       "check": {"command": "fzf"},
       "install": {"method": "winget", "id": "junegunn.fzf"},
-      "homepage": "https://github.com/junegunn/fzf"
+      "homepage": "https://github.com/junegunn/fzf",
+      "place": "follows"
     },
     {
       "id": "zoxide",
@@ -240,7 +269,8 @@
       "requiresAdmin": false,
       "check": {"command": "zoxide"},
       "install": {"method": "winget", "id": "ajeetdsouza.zoxide"},
-      "homepage": "https://github.com/ajeetdsouza/zoxide"
+      "homepage": "https://github.com/ajeetdsouza/zoxide",
+      "place": "follows"
     },
     {
       "id": "eza",
@@ -254,7 +284,8 @@
       "requiresAdmin": false,
       "check": {"command": "eza"},
       "install": {"method": "winget", "id": "eza-community.eza"},
-      "homepage": "https://eza.rocks/"
+      "homepage": "https://eza.rocks/",
+      "place": "follows"
     },
     {
       "id": "yazi",
@@ -268,7 +299,8 @@
       "requiresAdmin": false,
       "check": {"command": "yazi"},
       "install": {"method": "winget", "id": "sxyazi.yazi"},
-      "homepage": "https://yazi-rs.github.io/"
+      "homepage": "https://yazi-rs.github.io/",
+      "place": "follows"
     },
     {
       "id": "bat",
@@ -281,7 +313,8 @@
       "requiresAdmin": false,
       "check": {"command": "bat"},
       "install": {"method": "winget", "id": "sharkdp.bat"},
-      "homepage": "https://github.com/sharkdp/bat"
+      "homepage": "https://github.com/sharkdp/bat",
+      "place": "follows"
     },
     {
       "id": "delta",
@@ -295,7 +328,8 @@
       "requiresAdmin": false,
       "check": {"command": "delta"},
       "install": {"method": "winget", "id": "dandavison.delta"},
-      "homepage": "https://dandavison.github.io/delta/"
+      "homepage": "https://dandavison.github.io/delta/",
+      "place": "follows"
     },
     {
       "id": "git-delta-pager",
@@ -309,7 +343,9 @@
       "check": {},
       "install": {"method": "builtin"},
       "homepage": "https://dandavison.github.io/delta/get-started.html",
-      "requires": ["delta"]
+      "requires": ["delta"],
+      "place": "follows",
+      "wslRequires": ["delta"]
     },
     {
       "id": "jq",
@@ -322,7 +358,8 @@
       "requiresAdmin": false,
       "check": {"command": "jq"},
       "install": {"method": "winget", "id": "jqlang.jq"},
-      "homepage": "https://jqlang.org/"
+      "homepage": "https://jqlang.org/",
+      "place": "follows"
     },
     {
       "id": "yq",
@@ -336,7 +373,8 @@
       "requiresAdmin": false,
       "check": {"command": "yq"},
       "install": {"method": "winget", "id": "MikeFarah.yq"},
-      "homepage": "https://mikefarah.gitbook.io/yq/"
+      "homepage": "https://mikefarah.gitbook.io/yq/",
+      "place": "follows"
     },
     {
       "id": "glow",
@@ -350,7 +388,8 @@
       "requiresAdmin": false,
       "check": {"command": "glow"},
       "install": {"method": "winget", "id": "charmbracelet.glow"},
-      "homepage": "https://github.com/charmbracelet/glow"
+      "homepage": "https://github.com/charmbracelet/glow",
+      "place": "follows"
     },
     {
       "id": "pandoc",
@@ -364,7 +403,8 @@
       "requiresAdmin": false,
       "check": {"command": "pandoc"},
       "install": {"method": "winget", "id": "JohnMacFarlane.Pandoc"},
-      "homepage": "https://pandoc.org/"
+      "homepage": "https://pandoc.org/",
+      "place": "follows"
     },
     {
       "id": "starship",
@@ -377,7 +417,8 @@
       "requiresAdmin": false,
       "check": {"command": "starship"},
       "install": {"method": "winget", "id": "Starship.Starship", "scope": "user"},
-      "homepage": "https://starship.rs/"
+      "homepage": "https://starship.rs/",
+      "place": "follows"
     },
     {
       "id": "direnv",
@@ -391,7 +432,8 @@
       "requiresAdmin": false,
       "check": {"command": "direnv"},
       "install": {"method": "winget", "id": "direnv.direnv"},
-      "homepage": "https://direnv.net/"
+      "homepage": "https://direnv.net/",
+      "place": "follows"
     },
     {
       "id": "chezmoi",
@@ -405,7 +447,34 @@
       "requiresAdmin": false,
       "check": {"command": "chezmoi"},
       "install": {"method": "winget", "id": "twpayne.chezmoi"},
-      "homepage": "https://www.chezmoi.io/"
+      "homepage": "https://www.chezmoi.io/",
+      "place": "follows"
+    },
+    {
+      "id": "zsh",
+      "component": "shelltools",
+      "kind": "tool",
+      "name": "Zsh",
+      "description": "Z shell for Linux, next to Bash.",
+      "aliases": ["oh my zsh"],
+      "group": "Prompt & environment",
+      "default": false,
+      "requiresAdmin": false,
+      "homepage": "https://www.zsh.org/",
+      "place": "wsl-mode"
+    },
+    {
+      "id": "default-shell",
+      "component": "shelltools",
+      "kind": "setting",
+      "name": "Zsh as the Linux shell",
+      "description": "Opens Zsh instead of Bash when you start Linux.",
+      "group": "Prompt & environment",
+      "default": false,
+      "requiresAdmin": false,
+      "homepage": "https://www.zsh.org/",
+      "place": "wsl-mode",
+      "wslRequires": ["zsh"]
     },
     {
       "id": "bottom",
@@ -419,7 +488,8 @@
       "requiresAdmin": true,
       "check": {"command": "btm"},
       "install": {"method": "winget", "id": "Clement.bottom"},
-      "homepage": "https://bottom.pages.dev/"
+      "homepage": "https://bottom.pages.dev/",
+      "place": "follows"
     },
     {
       "id": "btop4win",
@@ -433,7 +503,8 @@
       "requiresAdmin": false,
       "check": {"command": "btop"},
       "install": {"method": "winget", "id": "aristocratos.btop4win"},
-      "homepage": "https://github.com/aristocratos/btop4win"
+      "homepage": "https://github.com/aristocratos/btop4win",
+      "place": "windows"
     },
     {
       "id": "fastfetch",
@@ -447,7 +518,33 @@
       "requiresAdmin": false,
       "check": {"command": "fastfetch"},
       "install": {"method": "winget", "id": "Fastfetch-cli.Fastfetch"},
-      "homepage": "https://github.com/fastfetch-cli/fastfetch"
+      "homepage": "https://github.com/fastfetch-cli/fastfetch",
+      "place": "follows"
+    },
+    {
+      "id": "tmux",
+      "component": "shelltools",
+      "kind": "tool",
+      "name": "tmux",
+      "description": "Several terminals in one window that keep running when you disconnect.",
+      "aliases": ["terminal multiplexer"],
+      "group": "System",
+      "default": false,
+      "requiresAdmin": false,
+      "homepage": "https://github.com/tmux/tmux/wiki",
+      "place": "wsl-mode"
+    },
+    {
+      "id": "rsync",
+      "component": "shelltools",
+      "kind": "tool",
+      "name": "rsync",
+      "description": "Copies and synchronises files, also to other machines.",
+      "group": "System",
+      "default": false,
+      "requiresAdmin": false,
+      "homepage": "https://rsync.samba.org/",
+      "place": "wsl-mode"
     },
     {
       "id": "7zip",
@@ -461,7 +558,8 @@
       "requiresAdmin": true,
       "check": {"command": "7z", "paths": ["%ProgramFiles%\\7-Zip\\7z.exe"]},
       "install": {"method": "winget", "id": "7zip.7zip"},
-      "homepage": "https://www.7-zip.org/"
+      "homepage": "https://www.7-zip.org/",
+      "place": "windows"
     },
     {
       "id": "gsudo",
@@ -475,7 +573,8 @@
       "requiresAdmin": false,
       "check": {"command": "gsudo"},
       "install": {"method": "winget", "id": "gerardog.gsudo", "scope": "user"},
-      "homepage": "https://gerardog.github.io/gsudo/"
+      "homepage": "https://gerardog.github.io/gsudo/",
+      "place": "windows-mode"
     },
     {
       "id": "powertoys",
@@ -489,7 +588,8 @@
       "requiresAdmin": false,
       "check": {"paths": ["%LOCALAPPDATA%\\PowerToys\\PowerToys.exe", "%ProgramFiles%\\PowerToys\\PowerToys.exe"]},
       "install": {"method": "winget", "id": "Microsoft.PowerToys"},
-      "homepage": "https://learn.microsoft.com/windows/powertoys/"
+      "homepage": "https://learn.microsoft.com/windows/powertoys/",
+      "place": "windows"
     },
     {
       "id": "just",
@@ -503,7 +603,8 @@
       "requiresAdmin": false,
       "check": {"command": "just"},
       "install": {"method": "winget", "id": "Casey.Just"},
-      "homepage": "https://just.systems/"
+      "homepage": "https://just.systems/",
+      "place": "follows"
     },
     {
       "id": "make",
@@ -517,7 +618,8 @@
       "requiresAdmin": false,
       "check": {"command": "make"},
       "install": {"method": "winget", "id": "ezwinports.make"},
-      "homepage": "https://www.gnu.org/software/make/"
+      "homepage": "https://www.gnu.org/software/make/",
+      "place": "follows"
     },
     {
       "id": "hyperfine",
@@ -531,7 +633,8 @@
       "requiresAdmin": false,
       "check": {"command": "hyperfine"},
       "install": {"method": "winget", "id": "sharkdp.hyperfine"},
-      "homepage": "https://github.com/sharkdp/hyperfine"
+      "homepage": "https://github.com/sharkdp/hyperfine",
+      "place": "follows"
     },
     {
       "id": "shellcheck",
@@ -545,7 +648,8 @@
       "requiresAdmin": false,
       "check": {"command": "shellcheck"},
       "install": {"method": "winget", "id": "koalaman.shellcheck"},
-      "homepage": "https://www.shellcheck.net/"
+      "homepage": "https://www.shellcheck.net/",
+      "place": "follows"
     },
     {
       "id": "shfmt",
@@ -559,7 +663,8 @@
       "requiresAdmin": false,
       "check": {"command": "shfmt"},
       "install": {"method": "winget", "id": "mvdan.shfmt"},
-      "homepage": "https://github.com/mvdan/sh"
+      "homepage": "https://github.com/mvdan/sh",
+      "place": "follows"
     },
     {
       "id": "tealdeer",
@@ -573,7 +678,8 @@
       "requiresAdmin": false,
       "check": {"command": "tldr"},
       "install": {"method": "winget", "id": "dbrgn.tealdeer"},
-      "homepage": "https://tealdeer-rs.github.io/tealdeer/"
+      "homepage": "https://tealdeer-rs.github.io/tealdeer/",
+      "place": "follows"
     },
     {
       "id": "powershell-profile",
@@ -586,7 +692,8 @@
       "requiresAdmin": false,
       "check": {"paths": ["%USERPROFILE%\\.config\\windev-bootstrap\\profile.ps1"]},
       "install": {"method": "builtin"},
-      "homepage": "https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_profiles"
+      "homepage": "https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_profiles",
+      "place": "windows"
     },
     {
       "id": "git-bash-config",
@@ -599,7 +706,8 @@
       "requiresAdmin": false,
       "check": {"paths": ["%USERPROFILE%\\.config\\windev-bootstrap\\bash\\init.bash"]},
       "install": {"method": "builtin"},
-      "homepage": "https://gitforwindows.org/"
+      "homepage": "https://gitforwindows.org/",
+      "place": "windows-mode"
     },
     {
       "id": "starship-config",
@@ -612,7 +720,8 @@
       "requiresAdmin": false,
       "check": {"paths": ["%USERPROFILE%\\.config\\starship.toml"]},
       "install": {"method": "builtin"},
-      "homepage": "https://starship.rs/config/"
+      "homepage": "https://starship.rs/config/",
+      "place": "both"
     },
     {
       "id": "terminal-font",
@@ -625,7 +734,8 @@
       "requiresAdmin": false,
       "check": {},
       "install": {"method": "builtin"},
-      "homepage": "https://learn.microsoft.com/windows/terminal/customize-settings/profile-appearance"
+      "homepage": "https://learn.microsoft.com/windows/terminal/customize-settings/profile-appearance",
+      "place": "windows"
     },
     {
       "id": "mise",
@@ -639,7 +749,8 @@
       "requiresAdmin": false,
       "check": {"command": "mise"},
       "install": {"method": "winget", "id": "jdx.mise"},
-      "homepage": "https://mise.jdx.dev/"
+      "homepage": "https://mise.jdx.dev/",
+      "place": "follows"
     },
     {
       "id": "node",
@@ -654,7 +765,8 @@
       "check": {"command": "node", "paths": ["%MISE_DATA_DIR%\\shims\\node.exe", "%LOCALAPPDATA%\\mise\\shims\\node.exe"]},
       "install": {"method": "builtin"},
       "homepage": "https://nodejs.org/",
-      "requires": ["mise"]
+      "requires": ["mise"],
+      "place": "follows"
     },
     {
       "id": "pnpm",
@@ -667,7 +779,8 @@
       "requiresAdmin": false,
       "check": {"command": "pnpm"},
       "install": {"method": "winget", "id": "pnpm.pnpm"},
-      "homepage": "https://pnpm.io/"
+      "homepage": "https://pnpm.io/",
+      "place": "follows"
     },
     {
       "id": "bun",
@@ -680,7 +793,8 @@
       "requiresAdmin": false,
       "check": {"command": "bun"},
       "install": {"method": "winget", "id": "Oven-sh.Bun"},
-      "homepage": "https://bun.sh/"
+      "homepage": "https://bun.sh/",
+      "place": "follows"
     },
     {
       "id": "deno",
@@ -693,7 +807,8 @@
       "requiresAdmin": false,
       "check": {"command": "deno"},
       "install": {"method": "winget", "id": "DenoLand.Deno"},
-      "homepage": "https://deno.com/"
+      "homepage": "https://deno.com/",
+      "place": "follows"
     },
     {
       "id": "uv",
@@ -707,7 +822,8 @@
       "requiresAdmin": false,
       "check": {"command": "uv"},
       "install": {"method": "winget", "id": "astral-sh.uv"},
-      "homepage": "https://docs.astral.sh/uv/"
+      "homepage": "https://docs.astral.sh/uv/",
+      "place": "follows"
     },
     {
       "id": "python",
@@ -722,7 +838,8 @@
       "check": {"paths": ["%USERPROFILE%\\.local\\bin\\python.exe"]},
       "install": {"method": "builtin"},
       "homepage": "https://www.python.org/",
-      "requires": ["uv"]
+      "requires": ["uv"],
+      "place": "follows"
     },
     {
       "id": "ruff",
@@ -736,7 +853,8 @@
       "requiresAdmin": false,
       "check": {"command": "ruff"},
       "install": {"method": "winget", "id": "astral-sh.ruff"},
-      "homepage": "https://docs.astral.sh/ruff/"
+      "homepage": "https://docs.astral.sh/ruff/",
+      "place": "follows"
     },
     {
       "id": "go",
@@ -750,7 +868,8 @@
       "requiresAdmin": true,
       "check": {"command": "go"},
       "install": {"method": "winget", "id": "GoLang.Go"},
-      "homepage": "https://go.dev/"
+      "homepage": "https://go.dev/",
+      "place": "follows"
     },
     {
       "id": "rust",
@@ -765,7 +884,9 @@
       "check": {"command": "rustup"},
       "install": {"method": "winget", "id": "Rustlang.Rustup"},
       "homepage": "https://www.rust-lang.org/",
-      "requires": ["cpp-build-tools"]
+      "requires": ["cpp-build-tools"],
+      "place": "follows",
+      "wslRequires": ["build-essential"]
     },
     {
       "id": "cpp-build-tools",
@@ -779,7 +900,21 @@
       "requiresAdmin": true,
       "check": {"paths": ["%ProgramFiles(x86)%\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvarsall.bat", "%ProgramFiles%\\Microsoft Visual Studio\\2022\\Community\\VC\\Auxiliary\\Build\\vcvarsall.bat", "%ProgramFiles%\\Microsoft Visual Studio\\2022\\Professional\\VC\\Auxiliary\\Build\\vcvarsall.bat", "%ProgramFiles%\\Microsoft Visual Studio\\2022\\Enterprise\\VC\\Auxiliary\\Build\\vcvarsall.bat", "%ProgramFiles(x86)%\\Microsoft Visual Studio\\18\\BuildTools\\VC\\Auxiliary\\Build\\vcvarsall.bat", "%ProgramFiles%\\Microsoft Visual Studio\\18\\Community\\VC\\Auxiliary\\Build\\vcvarsall.bat", "%ProgramFiles%\\Microsoft Visual Studio\\18\\Professional\\VC\\Auxiliary\\Build\\vcvarsall.bat", "%ProgramFiles%\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Auxiliary\\Build\\vcvarsall.bat"]},
       "install": {"method": "winget", "id": "Microsoft.VisualStudio.2022.BuildTools", "override": "--quiet --wait --norestart --nocache --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"},
-      "homepage": "https://visualstudio.microsoft.com/visual-cpp-build-tools/"
+      "homepage": "https://visualstudio.microsoft.com/visual-cpp-build-tools/",
+      "place": "windows"
+    },
+    {
+      "id": "build-essential",
+      "component": "runtimes",
+      "kind": "tool",
+      "name": "Linux build tools",
+      "description": "GCC, G++ and make in Linux, for C and C++ and for packages that compile native code.",
+      "aliases": ["gcc", "g++"],
+      "group": "Compiled languages",
+      "default": false,
+      "requiresAdmin": false,
+      "homepage": "https://packages.ubuntu.com/build-essential",
+      "place": "wsl-mode"
     },
     {
       "id": "dotnet-sdk",
@@ -793,7 +928,8 @@
       "requiresAdmin": true,
       "check": {"command": "dotnet"},
       "install": {"method": "winget", "id": "Microsoft.DotNet.SDK.10"},
-      "homepage": "https://dotnet.microsoft.com/"
+      "homepage": "https://dotnet.microsoft.com/",
+      "place": "follows"
     },
     {
       "id": "java",
@@ -807,7 +943,8 @@
       "requiresAdmin": true,
       "check": {"command": "java"},
       "install": {"method": "winget", "id": "EclipseAdoptium.Temurin.25.JDK"},
-      "homepage": "https://adoptium.net/"
+      "homepage": "https://adoptium.net/",
+      "place": "follows"
     },
     {
       "id": "cmake",
@@ -820,7 +957,8 @@
       "requiresAdmin": false,
       "check": {"command": "cmake"},
       "install": {"method": "winget", "id": "Kitware.CMake", "scope": "user"},
-      "homepage": "https://cmake.org/"
+      "homepage": "https://cmake.org/",
+      "place": "follows"
     },
     {
       "id": "zig",
@@ -834,7 +972,21 @@
       "requiresAdmin": false,
       "check": {"command": "zig"},
       "install": {"method": "winget", "id": "zig.zig"},
-      "homepage": "https://ziglang.org/"
+      "homepage": "https://ziglang.org/",
+      "place": "follows"
+    },
+    {
+      "id": "ruby",
+      "component": "runtimes",
+      "kind": "tool",
+      "name": "Ruby",
+      "description": "Ruby language with RubyGems.",
+      "aliases": ["ruby on rails", "rails", "rubygems"],
+      "group": "Other languages",
+      "default": false,
+      "requiresAdmin": false,
+      "homepage": "https://www.ruby-lang.org/",
+      "place": "wsl-mode"
     },
     {
       "id": "gh",
@@ -849,6 +1001,7 @@
       "check": {"command": "gh"},
       "install": {"method": "winget", "id": "GitHub.cli", "scope": "user"},
       "homepage": "https://cli.github.com/",
+      "place": "follows",
       "auth": {"command": "gh auth login", "description": "Sign in to GitHub."}
     },
     {
@@ -864,6 +1017,7 @@
       "check": {"command": "glab"},
       "install": {"method": "winget", "id": "GLab.GLab"},
       "homepage": "https://gitlab.com/gitlab-org/cli",
+      "place": "follows",
       "auth": {"command": "glab auth login", "description": "Sign in to GitLab."}
     },
     {
@@ -878,7 +1032,8 @@
       "requiresAdmin": false,
       "check": {"command": "lazygit"},
       "install": {"method": "winget", "id": "JesseDuffield.lazygit"},
-      "homepage": "https://github.com/jesseduffield/lazygit"
+      "homepage": "https://github.com/jesseduffield/lazygit",
+      "place": "follows"
     },
     {
       "id": "github-desktop",
@@ -892,7 +1047,8 @@
       "requiresAdmin": false,
       "check": {"paths": ["%LOCALAPPDATA%\\GitHubDesktop\\GitHubDesktop.exe"]},
       "install": {"method": "winget", "id": "GitHub.GitHubDesktop"},
-      "homepage": "https://desktop.github.com/"
+      "homepage": "https://desktop.github.com/",
+      "place": "windows"
     },
     {
       "id": "jujutsu",
@@ -906,7 +1062,8 @@
       "requiresAdmin": false,
       "check": {"command": "jj"},
       "install": {"method": "winget", "id": "jj-vcs.jj"},
-      "homepage": "https://jj-vcs.github.io/jj/"
+      "homepage": "https://jj-vcs.github.io/jj/",
+      "place": "follows"
     },
     {
       "id": "kubectl",
@@ -920,7 +1077,8 @@
       "requiresAdmin": false,
       "check": {"command": "kubectl"},
       "install": {"method": "winget", "id": "Kubernetes.kubectl"},
-      "homepage": "https://kubernetes.io/docs/reference/kubectl/"
+      "homepage": "https://kubernetes.io/docs/reference/kubectl/",
+      "place": "follows"
     },
     {
       "id": "helm",
@@ -934,7 +1092,8 @@
       "requiresAdmin": false,
       "check": {"command": "helm"},
       "install": {"method": "winget", "id": "Helm.Helm"},
-      "homepage": "https://helm.sh/"
+      "homepage": "https://helm.sh/",
+      "place": "follows"
     },
     {
       "id": "k9s",
@@ -947,7 +1106,8 @@
       "requiresAdmin": false,
       "check": {"command": "k9s"},
       "install": {"method": "winget", "id": "Derailed.k9s"},
-      "homepage": "https://k9scli.io/"
+      "homepage": "https://k9scli.io/",
+      "place": "follows"
     },
     {
       "id": "kustomize",
@@ -961,7 +1121,8 @@
       "requiresAdmin": false,
       "check": {"command": "kustomize"},
       "install": {"method": "winget", "id": "Kubernetes.kustomize"},
-      "homepage": "https://kustomize.io/"
+      "homepage": "https://kustomize.io/",
+      "place": "follows"
     },
     {
       "id": "kubectx",
@@ -975,7 +1136,8 @@
       "requiresAdmin": false,
       "check": {"command": "kubectx"},
       "install": {"method": "winget", "id": "ahmetb.kubectx"},
-      "homepage": "https://github.com/ahmetb/kubectx"
+      "homepage": "https://github.com/ahmetb/kubectx",
+      "place": "follows"
     },
     {
       "id": "kubens",
@@ -989,7 +1151,8 @@
       "requiresAdmin": false,
       "check": {"command": "kubens"},
       "install": {"method": "winget", "id": "ahmetb.kubens"},
-      "homepage": "https://github.com/ahmetb/kubectx"
+      "homepage": "https://github.com/ahmetb/kubectx",
+      "place": "follows"
     },
     {
       "id": "stern",
@@ -1003,7 +1166,8 @@
       "requiresAdmin": false,
       "check": {"command": "stern"},
       "install": {"method": "winget", "id": "stern.stern"},
-      "homepage": "https://github.com/stern/stern"
+      "homepage": "https://github.com/stern/stern",
+      "place": "follows"
     },
     {
       "id": "kind",
@@ -1017,7 +1181,8 @@
       "requiresAdmin": false,
       "check": {"command": "kind"},
       "install": {"method": "winget", "id": "Kubernetes.kind"},
-      "homepage": "https://kind.sigs.k8s.io/"
+      "homepage": "https://kind.sigs.k8s.io/",
+      "place": "follows"
     },
     {
       "id": "k3d",
@@ -1031,7 +1196,8 @@
       "requiresAdmin": false,
       "check": {"command": "k3d"},
       "install": {"method": "winget", "id": "k3d.k3d"},
-      "homepage": "https://k3d.io/"
+      "homepage": "https://k3d.io/",
+      "place": "follows"
     },
     {
       "id": "minikube",
@@ -1045,7 +1211,8 @@
       "requiresAdmin": true,
       "check": {"command": "minikube"},
       "install": {"method": "winget", "id": "Kubernetes.minikube"},
-      "homepage": "https://minikube.sigs.k8s.io/"
+      "homepage": "https://minikube.sigs.k8s.io/",
+      "place": "follows"
     },
     {
       "id": "headlamp",
@@ -1059,7 +1226,8 @@
       "requiresAdmin": false,
       "check": {"paths": ["%LOCALAPPDATA%\\Programs\\Headlamp\\Headlamp.exe", "%ProgramFiles%\\Headlamp\\Headlamp.exe"]},
       "install": {"method": "winget", "id": "Headlamp.Headlamp"},
-      "homepage": "https://headlamp.dev/"
+      "homepage": "https://headlamp.dev/",
+      "place": "windows"
     },
     {
       "id": "kubeconform",
@@ -1073,7 +1241,8 @@
       "requiresAdmin": false,
       "check": {"command": "kubeconform"},
       "install": {"method": "github", "repo": "yannh/kubeconform", "binary": "kubeconform", "assets": {"x64": "^kubeconform-windows-amd64\\.zip$", "arm64": "^kubeconform-windows-arm64\\.zip$"}, "checksums": "^CHECKSUMS$"},
-      "homepage": "https://github.com/yannh/kubeconform"
+      "homepage": "https://github.com/yannh/kubeconform",
+      "place": "follows"
     },
     {
       "id": "argocd",
@@ -1088,6 +1257,7 @@
       "check": {"command": "argocd"},
       "install": {"method": "winget", "id": "argoproj.argocd"},
       "homepage": "https://argo-cd.readthedocs.io/",
+      "place": "follows",
       "auth": {"command": "argocd login <server>", "description": "Sign in to an Argo CD server."}
     },
     {
@@ -1102,7 +1272,8 @@
       "requiresAdmin": false,
       "check": {"command": "flux"},
       "install": {"method": "winget", "id": "FluxCD.Flux"},
-      "homepage": "https://fluxcd.io/"
+      "homepage": "https://fluxcd.io/",
+      "place": "follows"
     },
     {
       "id": "helmfile",
@@ -1116,7 +1287,8 @@
       "requiresAdmin": false,
       "check": {"command": "helmfile"},
       "install": {"method": "github", "repo": "helmfile/helmfile", "binary": "helmfile", "assets": {"x64": "^helmfile_.*_windows_amd64\\.tar\\.gz$", "arm64": "^helmfile_.*_windows_arm64\\.tar\\.gz$"}, "checksums": "^helmfile_.*_checksums\\.txt$"},
-      "homepage": "https://helmfile.readthedocs.io/"
+      "homepage": "https://helmfile.readthedocs.io/",
+      "place": "follows"
     },
     {
       "id": "kubeseal",
@@ -1130,7 +1302,8 @@
       "requiresAdmin": false,
       "check": {"command": "kubeseal"},
       "install": {"method": "github", "repo": "bitnami/sealed-secrets", "binary": "kubeseal", "assets": {"x64": "^kubeseal-.*-windows-amd64\\.tar\\.gz$", "arm64": "^kubeseal-.*-windows-amd64\\.tar\\.gz$"}, "checksums": "^sealed-secrets_.*_checksums\\.txt$"},
-      "homepage": "https://github.com/bitnami/sealed-secrets"
+      "homepage": "https://github.com/bitnami/sealed-secrets",
+      "place": "follows"
     },
     {
       "id": "terraform",
@@ -1145,6 +1318,7 @@
       "check": {"command": "terraform"},
       "install": {"method": "winget", "id": "Hashicorp.Terraform"},
       "homepage": "https://developer.hashicorp.com/terraform",
+      "place": "follows",
       "auth": {"command": "terraform login", "description": "Sign in to HCP Terraform. Only needed if you use it."}
     },
     {
@@ -1159,7 +1333,8 @@
       "requiresAdmin": false,
       "check": {"command": "tofu"},
       "install": {"method": "winget", "id": "OpenTofu.Tofu"},
-      "homepage": "https://opentofu.org/"
+      "homepage": "https://opentofu.org/",
+      "place": "follows"
     },
     {
       "id": "pulumi",
@@ -1173,6 +1348,7 @@
       "check": {"command": "pulumi"},
       "install": {"method": "winget", "id": "Pulumi.Pulumi"},
       "homepage": "https://www.pulumi.com/",
+      "place": "follows",
       "auth": {"command": "pulumi login", "description": "Choose where Pulumi stores state."}
     },
     {
@@ -1187,7 +1363,8 @@
       "requiresAdmin": false,
       "check": {"command": "packer"},
       "install": {"method": "winget", "id": "Hashicorp.Packer"},
-      "homepage": "https://developer.hashicorp.com/packer"
+      "homepage": "https://developer.hashicorp.com/packer",
+      "place": "follows"
     },
     {
       "id": "terragrunt",
@@ -1200,7 +1377,8 @@
       "requiresAdmin": false,
       "check": {"command": "terragrunt"},
       "install": {"method": "winget", "id": "Gruntwork.Terragrunt"},
-      "homepage": "https://terragrunt.gruntwork.io/"
+      "homepage": "https://terragrunt.gruntwork.io/",
+      "place": "follows"
     },
     {
       "id": "tflint",
@@ -1214,7 +1392,8 @@
       "requiresAdmin": false,
       "check": {"command": "tflint"},
       "install": {"method": "winget", "id": "TerraformLinters.tflint"},
-      "homepage": "https://github.com/terraform-linters/tflint"
+      "homepage": "https://github.com/terraform-linters/tflint",
+      "place": "follows"
     },
     {
       "id": "terraform-docs",
@@ -1228,7 +1407,8 @@
       "requiresAdmin": false,
       "check": {"command": "terraform-docs"},
       "install": {"method": "winget", "id": "Terraform-docs.Terraform-docs"},
-      "homepage": "https://terraform-docs.io/"
+      "homepage": "https://terraform-docs.io/",
+      "place": "follows"
     },
     {
       "id": "infracost",
@@ -1243,7 +1423,21 @@
       "check": {"command": "infracost"},
       "install": {"method": "winget", "id": "Infracost.Infracost"},
       "homepage": "https://www.infracost.io/",
+      "place": "follows",
       "auth": {"command": "infracost auth login", "description": "Get a free Infracost API key."}
+    },
+    {
+      "id": "ansible",
+      "component": "devops",
+      "kind": "tool",
+      "name": "Ansible",
+      "description": "Configures servers over SSH from playbooks.",
+      "aliases": ["ansible playbooks", "playbooks"],
+      "group": "Infrastructure as code",
+      "default": false,
+      "requiresAdmin": false,
+      "homepage": "https://docs.ansible.com/",
+      "place": "wsl-mode"
     },
     {
       "id": "aws-cli",
@@ -1258,6 +1452,7 @@
       "check": {"command": "aws"},
       "install": {"method": "winget", "id": "Amazon.AWSCLI", "scope": "user"},
       "homepage": "https://aws.amazon.com/cli/",
+      "place": "follows",
       "auth": {"command": "aws configure sso", "description": "Sign in with IAM Identity Center. Use 'aws configure' for access keys."}
     },
     {
@@ -1272,7 +1467,8 @@
       "requiresAdmin": true,
       "check": {"command": "session-manager-plugin", "paths": ["%ProgramFiles%\\Amazon\\SessionManagerPlugin\\bin\\session-manager-plugin.exe"]},
       "install": {"method": "winget", "id": "Amazon.SessionManagerPlugin"},
-      "homepage": "https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html"
+      "homepage": "https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html",
+      "place": "follows"
     },
     {
       "id": "eksctl",
@@ -1286,7 +1482,8 @@
       "requiresAdmin": false,
       "check": {"command": "eksctl"},
       "install": {"method": "winget", "id": "eksctl.eksctl"},
-      "homepage": "https://eksctl.io/"
+      "homepage": "https://eksctl.io/",
+      "place": "follows"
     },
     {
       "id": "azure-cli",
@@ -1301,6 +1498,7 @@
       "check": {"command": "az"},
       "install": {"method": "winget", "id": "Microsoft.AzureCLI"},
       "homepage": "https://learn.microsoft.com/cli/azure/",
+      "place": "follows",
       "auth": {"command": "az login", "description": "Sign in to Azure."}
     },
     {
@@ -1316,6 +1514,7 @@
       "check": {"command": "azd"},
       "install": {"method": "winget", "id": "Microsoft.Azd"},
       "homepage": "https://learn.microsoft.com/azure/developer/azure-developer-cli/",
+      "place": "follows",
       "auth": {"command": "azd auth login", "description": "Sign in to Azure."}
     },
     {
@@ -1330,7 +1529,8 @@
       "requiresAdmin": false,
       "check": {"command": "bicep"},
       "install": {"method": "winget", "id": "Microsoft.Bicep", "scope": "user"},
-      "homepage": "https://learn.microsoft.com/azure/azure-resource-manager/bicep/"
+      "homepage": "https://learn.microsoft.com/azure/azure-resource-manager/bicep/",
+      "place": "follows"
     },
     {
       "id": "kubelogin",
@@ -1344,7 +1544,8 @@
       "requiresAdmin": false,
       "check": {"command": "kubelogin"},
       "install": {"method": "winget", "id": "Microsoft.Azure.Kubelogin"},
-      "homepage": "https://azure.github.io/kubelogin/"
+      "homepage": "https://azure.github.io/kubelogin/",
+      "place": "follows"
     },
     {
       "id": "gcloud",
@@ -1359,6 +1560,7 @@
       "check": {"command": "gcloud"},
       "install": {"method": "winget", "id": "Google.CloudSDK"},
       "homepage": "https://cloud.google.com/sdk",
+      "place": "follows",
       "auth": {"command": "gcloud auth login", "description": "Sign in to Google Cloud."}
     },
     {
@@ -1374,6 +1576,7 @@
       "check": {"command": "oci"},
       "install": {"method": "winget", "id": "Oracle.OCI-CLI"},
       "homepage": "https://docs.oracle.com/iaas/Content/API/Concepts/cliconcepts.htm",
+      "place": "follows",
       "auth": {"command": "oci session authenticate", "description": "Sign in to Oracle Cloud."}
     },
     {
@@ -1389,6 +1592,7 @@
       "check": {"command": "doctl"},
       "install": {"method": "winget", "id": "DigitalOcean.Doctl"},
       "homepage": "https://docs.digitalocean.com/reference/doctl/",
+      "place": "follows",
       "auth": {"command": "doctl auth init", "description": "Add a DigitalOcean access token."}
     },
     {
@@ -1404,6 +1608,7 @@
       "check": {"command": "hcloud"},
       "install": {"method": "winget", "id": "HetznerCloud.CLI"},
       "homepage": "https://github.com/hetznercloud/cli",
+      "place": "follows",
       "auth": {"command": "hcloud context create <name>", "description": "Add a Hetzner Cloud API token."}
     },
     {
@@ -1419,6 +1624,7 @@
       "check": {"command": "cloudflared"},
       "install": {"method": "winget", "id": "Cloudflare.cloudflared", "scope": "user"},
       "homepage": "https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/",
+      "place": "follows",
       "auth": {"command": "cloudflared tunnel login", "description": "Sign in to Cloudflare."}
     },
     {
@@ -1434,6 +1640,7 @@
       "check": {"command": "rclone"},
       "install": {"method": "winget", "id": "Rclone.Rclone"},
       "homepage": "https://rclone.org/",
+      "place": "follows",
       "auth": {"command": "rclone config", "description": "Add a storage provider."}
     },
     {
@@ -1448,7 +1655,8 @@
       "requiresAdmin": false,
       "check": {"command": "trivy"},
       "install": {"method": "winget", "id": "AquaSecurity.Trivy"},
-      "homepage": "https://trivy.dev/"
+      "homepage": "https://trivy.dev/",
+      "place": "follows"
     },
     {
       "id": "sops",
@@ -1462,7 +1670,8 @@
       "requiresAdmin": false,
       "check": {"command": "sops"},
       "install": {"method": "winget", "id": "SecretsOPerationS.SOPS"},
-      "homepage": "https://getsops.io/"
+      "homepage": "https://getsops.io/",
+      "place": "follows"
     },
     {
       "id": "age",
@@ -1476,7 +1685,8 @@
       "requiresAdmin": false,
       "check": {"command": "age"},
       "install": {"method": "winget", "id": "FiloSottile.age"},
-      "homepage": "https://age-encryption.org/"
+      "homepage": "https://age-encryption.org/",
+      "place": "follows"
     },
     {
       "id": "gitleaks",
@@ -1490,7 +1700,8 @@
       "requiresAdmin": false,
       "check": {"command": "gitleaks"},
       "install": {"method": "winget", "id": "Gitleaks.Gitleaks"},
-      "homepage": "https://gitleaks.io/"
+      "homepage": "https://gitleaks.io/",
+      "place": "follows"
     },
     {
       "id": "cosign",
@@ -1504,7 +1715,8 @@
       "requiresAdmin": false,
       "check": {"command": "cosign"},
       "install": {"method": "github", "repo": "sigstore/cosign", "binary": "cosign", "assets": {"x64": "^cosign-windows-amd64\\.exe$", "arm64": "^cosign-windows-amd64\\.exe$"}, "checksums": "^cosign_checksums\\.txt$"},
-      "homepage": "https://docs.sigstore.dev/cosign/"
+      "homepage": "https://docs.sigstore.dev/cosign/",
+      "place": "follows"
     },
     {
       "id": "syft",
@@ -1518,7 +1730,8 @@
       "requiresAdmin": false,
       "check": {"command": "syft"},
       "install": {"method": "winget", "id": "Anchore.Syft"},
-      "homepage": "https://github.com/anchore/syft"
+      "homepage": "https://github.com/anchore/syft",
+      "place": "follows"
     },
     {
       "id": "grype",
@@ -1532,7 +1745,8 @@
       "requiresAdmin": false,
       "check": {"command": "grype"},
       "install": {"method": "winget", "id": "Anchore.Grype"},
-      "homepage": "https://github.com/anchore/grype"
+      "homepage": "https://github.com/anchore/grype",
+      "place": "follows"
     },
     {
       "id": "vault",
@@ -1547,6 +1761,7 @@
       "check": {"command": "vault"},
       "install": {"method": "winget", "id": "Hashicorp.Vault"},
       "homepage": "https://developer.hashicorp.com/vault",
+      "place": "follows",
       "auth": {"command": "vault login", "description": "Sign in to the server in VAULT_ADDR."}
     },
     {
@@ -1562,6 +1777,7 @@
       "check": {"command": "op"},
       "install": {"method": "winget", "id": "AgileBits.1Password.CLI"},
       "homepage": "https://developer.1password.com/docs/cli/",
+      "place": "follows",
       "auth": {"command": "op signin", "description": "Sign in to 1Password."}
     },
     {
@@ -1577,6 +1793,7 @@
       "check": {"command": "bw"},
       "install": {"method": "winget", "id": "Bitwarden.CLI"},
       "homepage": "https://bitwarden.com/help/cli/",
+      "place": "follows",
       "auth": {"command": "bw login", "description": "Sign in to Bitwarden."}
     },
     {
@@ -1591,7 +1808,8 @@
       "requiresAdmin": false,
       "check": {"command": "mkcert"},
       "install": {"method": "winget", "id": "FiloSottile.mkcert"},
-      "homepage": "https://github.com/FiloSottile/mkcert"
+      "homepage": "https://github.com/FiloSottile/mkcert",
+      "place": "follows"
     },
     {
       "id": "actionlint",
@@ -1605,7 +1823,8 @@
       "requiresAdmin": false,
       "check": {"command": "actionlint"},
       "install": {"method": "winget", "id": "rhysd.actionlint"},
-      "homepage": "https://github.com/rhysd/actionlint"
+      "homepage": "https://github.com/rhysd/actionlint",
+      "place": "follows"
     },
     {
       "id": "act",
@@ -1619,7 +1838,8 @@
       "requiresAdmin": false,
       "check": {"command": "act"},
       "install": {"method": "winget", "id": "nektos.act"},
-      "homepage": "https://nektosact.com/"
+      "homepage": "https://nektosact.com/",
+      "place": "follows"
     },
     {
       "id": "pre-commit",
@@ -1634,7 +1854,8 @@
       "check": {"command": "pre-commit", "paths": ["%USERPROFILE%\\.local\\bin\\pre-commit.exe"]},
       "install": {"method": "builtin"},
       "homepage": "https://pre-commit.com/",
-      "requires": ["uv"]
+      "requires": ["uv"],
+      "place": "follows"
     },
     {
       "id": "xh",
@@ -1648,7 +1869,8 @@
       "requiresAdmin": false,
       "check": {"command": "xh"},
       "install": {"method": "winget", "id": "ducaale.xh"},
-      "homepage": "https://github.com/ducaale/xh"
+      "homepage": "https://github.com/ducaale/xh",
+      "place": "follows"
     },
     {
       "id": "httpie",
@@ -1662,7 +1884,8 @@
       "check": {"command": "http", "paths": ["%USERPROFILE%\\.local\\bin\\http.exe"]},
       "install": {"method": "builtin"},
       "homepage": "https://httpie.io/cli",
-      "requires": ["uv"]
+      "requires": ["uv"],
+      "place": "follows"
     },
     {
       "id": "grpcurl",
@@ -1676,7 +1899,8 @@
       "requiresAdmin": false,
       "check": {"command": "grpcurl"},
       "install": {"method": "winget", "id": "fullstorydev.grpcurl"},
-      "homepage": "https://github.com/fullstorydev/grpcurl"
+      "homepage": "https://github.com/fullstorydev/grpcurl",
+      "place": "follows"
     },
     {
       "id": "bruno",
@@ -1690,7 +1914,8 @@
       "requiresAdmin": false,
       "check": {"paths": ["%LOCALAPPDATA%\\Programs\\bruno\\Bruno.exe", "%ProgramFiles%\\Bruno\\Bruno.exe"]},
       "install": {"method": "winget", "id": "Bruno.Bruno"},
-      "homepage": "https://www.usebruno.com/"
+      "homepage": "https://www.usebruno.com/",
+      "place": "windows"
     },
     {
       "id": "postman",
@@ -1704,7 +1929,8 @@
       "requiresAdmin": false,
       "check": {"paths": ["%LOCALAPPDATA%\\Postman\\Postman.exe"]},
       "install": {"method": "winget", "id": "Postman.Postman"},
-      "homepage": "https://www.postman.com/"
+      "homepage": "https://www.postman.com/",
+      "place": "windows"
     },
     {
       "id": "dbeaver",
@@ -1718,7 +1944,8 @@
       "requiresAdmin": false,
       "check": {"paths": ["%LOCALAPPDATA%\\DBeaver\\dbeaver.exe", "%ProgramFiles%\\DBeaver\\dbeaver.exe"]},
       "install": {"method": "winget", "id": "DBeaver.DBeaver.Community"},
-      "homepage": "https://dbeaver.io/"
+      "homepage": "https://dbeaver.io/",
+      "place": "windows"
     },
     {
       "id": "pgcli",
@@ -1733,7 +1960,8 @@
       "check": {"command": "pgcli", "paths": ["%USERPROFILE%\\.local\\bin\\pgcli.exe"]},
       "install": {"method": "builtin"},
       "homepage": "https://www.pgcli.com/",
-      "requires": ["uv"]
+      "requires": ["uv"],
+      "place": "follows"
     },
     {
       "id": "sysinternals",
@@ -1747,7 +1975,8 @@
       "requiresAdmin": false,
       "check": {"command": "procexp"},
       "install": {"method": "winget", "id": "Microsoft.Sysinternals.Suite"},
-      "homepage": "https://learn.microsoft.com/sysinternals/"
+      "homepage": "https://learn.microsoft.com/sysinternals/",
+      "place": "windows"
     },
     {
       "id": "procs",
@@ -1761,7 +1990,8 @@
       "requiresAdmin": false,
       "check": {"command": "procs"},
       "install": {"method": "winget", "id": "dalance.procs"},
-      "homepage": "https://github.com/dalance/procs"
+      "homepage": "https://github.com/dalance/procs",
+      "place": "follows"
     },
     {
       "id": "dust",
@@ -1775,7 +2005,8 @@
       "requiresAdmin": false,
       "check": {"command": "dust"},
       "install": {"method": "winget", "id": "bootandy.dust"},
-      "homepage": "https://github.com/bootandy/dust"
+      "homepage": "https://github.com/bootandy/dust",
+      "place": "follows"
     },
     {
       "id": "windirstat",
@@ -1789,7 +2020,8 @@
       "requiresAdmin": true,
       "check": {"paths": ["%ProgramFiles%\\WinDirStat\\WinDirStat.exe"]},
       "install": {"method": "winget", "id": "WinDirStat.WinDirStat"},
-      "homepage": "https://windirstat.net/"
+      "homepage": "https://windirstat.net/",
+      "place": "windows"
     },
     {
       "id": "doggo",
@@ -1803,7 +2035,8 @@
       "requiresAdmin": false,
       "check": {"command": "doggo"},
       "install": {"method": "github", "repo": "mr-karan/doggo", "binary": "doggo", "assets": {"x64": "^doggo-windows-x86_64\\.zip$", "arm64": "^doggo-windows-aarch64\\.zip$"}, "checksums": "^doggo_.*_checksums\\.txt$"},
-      "homepage": "https://doggo.mrkaran.dev/"
+      "homepage": "https://doggo.mrkaran.dev/",
+      "place": "follows"
     },
     {
       "id": "trippy",
@@ -1817,7 +2050,8 @@
       "requiresAdmin": false,
       "check": {"command": "trip"},
       "install": {"method": "winget", "id": "FujiApple.Trippy"},
-      "homepage": "https://trippy.rs/"
+      "homepage": "https://trippy.rs/",
+      "place": "follows"
     },
     {
       "id": "iperf3",
@@ -1831,7 +2065,8 @@
       "requiresAdmin": false,
       "check": {"command": "iperf3"},
       "install": {"method": "winget", "id": "ar51an.iPerf3"},
-      "homepage": "https://github.com/ar51an/iperf3-win-builds"
+      "homepage": "https://github.com/ar51an/iperf3-win-builds",
+      "place": "follows"
     },
     {
       "id": "wireshark",
@@ -1845,7 +2080,8 @@
       "requiresAdmin": true,
       "check": {"command": "tshark", "paths": ["%ProgramFiles%\\Wireshark\\tshark.exe"]},
       "install": {"method": "winget", "id": "WiresharkFoundation.Wireshark"},
-      "homepage": "https://www.wireshark.org/"
+      "homepage": "https://www.wireshark.org/",
+      "place": "windows"
     },
     {
       "id": "nmap",
@@ -1859,7 +2095,8 @@
       "requiresAdmin": true,
       "check": {"command": "nmap", "paths": ["%ProgramFiles(x86)%\\Nmap\\nmap.exe"]},
       "install": {"method": "winget", "id": "Insecure.Nmap"},
-      "homepage": "https://nmap.org/"
+      "homepage": "https://nmap.org/",
+      "place": "follows"
     },
     {
       "id": "gping",
@@ -1873,7 +2110,8 @@
       "requiresAdmin": false,
       "check": {"command": "gping"},
       "install": {"method": "winget", "id": "orf.gping"},
-      "homepage": "https://github.com/orf/gping"
+      "homepage": "https://github.com/orf/gping",
+      "place": "follows"
     },
     {
       "id": "wireguard",
@@ -1887,7 +2125,8 @@
       "requiresAdmin": true,
       "check": {"command": "wireguard", "paths": ["%ProgramFiles%\\WireGuard\\wireguard.exe"]},
       "install": {"method": "winget", "id": "WireGuard.WireGuard"},
-      "homepage": "https://www.wireguard.com/"
+      "homepage": "https://www.wireguard.com/",
+      "place": "windows"
     },
     {
       "id": "tailscale",
@@ -1902,6 +2141,7 @@
       "check": {"command": "tailscale", "paths": ["%ProgramFiles%\\Tailscale\\tailscale.exe"]},
       "install": {"method": "winget", "id": "Tailscale.Tailscale"},
       "homepage": "https://tailscale.com/",
+      "place": "windows",
       "auth": {"command": "tailscale up", "description": "Connect this PC to your tailnet."}
     },
     {
@@ -1916,7 +2156,8 @@
       "requiresAdmin": false,
       "check": {"paths": ["%LOCALAPPDATA%\\Programs\\WinSCP\\WinSCP.exe", "%ProgramFiles(x86)%\\WinSCP\\WinSCP.exe"]},
       "install": {"method": "winget", "id": "WinSCP.WinSCP"},
-      "homepage": "https://winscp.net/"
+      "homepage": "https://winscp.net/",
+      "place": "windows"
     },
     {
       "id": "k6",
@@ -1930,7 +2171,8 @@
       "requiresAdmin": true,
       "check": {"command": "k6", "paths": ["%ProgramFiles%\\k6\\k6.exe"]},
       "install": {"method": "winget", "id": "GrafanaLabs.k6"},
-      "homepage": "https://k6.io/"
+      "homepage": "https://k6.io/",
+      "place": "follows"
     },
     {
       "id": "vegeta",
@@ -1944,7 +2186,8 @@
       "requiresAdmin": false,
       "check": {"command": "vegeta"},
       "install": {"method": "github", "repo": "tsenart/vegeta", "binary": "vegeta", "assets": {"x64": "^vegeta_.*_windows_amd64\\.zip$", "arm64": "^vegeta_.*_windows_arm64\\.zip$"}, "checksums": "^vegeta_.*_checksums\\.txt$"},
-      "homepage": "https://github.com/tsenart/vegeta"
+      "homepage": "https://github.com/tsenart/vegeta",
+      "place": "follows"
     },
     {
       "id": "oha",
@@ -1958,7 +2201,8 @@
       "requiresAdmin": false,
       "check": {"command": "oha"},
       "install": {"method": "winget", "id": "hatoo.oha"},
-      "homepage": "https://github.com/hatoo/oha"
+      "homepage": "https://github.com/hatoo/oha",
+      "place": "follows"
     },
     {
       "id": "promtool",
@@ -1972,7 +2216,8 @@
       "requiresAdmin": false,
       "check": {"command": "promtool"},
       "install": {"method": "winget", "id": "Prometheus.Prometheus"},
-      "homepage": "https://prometheus.io/docs/prometheus/latest/command-line/promtool/"
+      "homepage": "https://prometheus.io/docs/prometheus/latest/command-line/promtool/",
+      "place": "follows"
     },
     {
       "id": "logcli",
@@ -1986,7 +2231,8 @@
       "requiresAdmin": false,
       "check": {"command": "logcli"},
       "install": {"method": "github", "repo": "grafana/loki", "binary": "logcli", "assets": {"x64": "^logcli-windows-amd64\\.exe\\.zip$", "arm64": "^logcli-windows-amd64\\.exe\\.zip$"}, "checksums": "^SHA256SUMS$"},
-      "homepage": "https://grafana.com/docs/loki/latest/query/logcli/"
+      "homepage": "https://grafana.com/docs/loki/latest/query/logcli/",
+      "place": "follows"
     },
     {
       "id": "amtool",
@@ -2000,7 +2246,8 @@
       "requiresAdmin": false,
       "check": {"command": "amtool"},
       "install": {"method": "github", "repo": "prometheus/alertmanager", "binary": "amtool", "assets": {"x64": "^alertmanager-.*\\.windows-amd64\\.zip$", "arm64": "^alertmanager-.*\\.windows-arm64\\.zip$"}, "checksums": "^sha256sums\\.txt$"},
-      "homepage": "https://github.com/prometheus/alertmanager#amtool"
+      "homepage": "https://github.com/prometheus/alertmanager#amtool",
+      "place": "follows"
     },
     {
       "id": "vscode",
@@ -2014,7 +2261,8 @@
       "requiresAdmin": false,
       "check": {"command": "code"},
       "install": {"method": "winget", "id": "Microsoft.VisualStudioCode"},
-      "homepage": "https://code.visualstudio.com/"
+      "homepage": "https://code.visualstudio.com/",
+      "place": "windows"
     },
     {
       "id": "zed",
@@ -2028,7 +2276,8 @@
       "requiresAdmin": false,
       "check": {"command": "zed"},
       "install": {"method": "winget", "id": "ZedIndustries.Zed"},
-      "homepage": "https://zed.dev/"
+      "homepage": "https://zed.dev/",
+      "place": "windows"
     },
     {
       "id": "zed-settings",
@@ -2042,7 +2291,8 @@
       "check": {"paths": ["%APPDATA%\\Zed\\settings.json"]},
       "install": {"method": "builtin"},
       "homepage": "https://zed.dev/docs/configuring-zed",
-      "requires": ["zed"]
+      "requires": ["zed"],
+      "place": "windows"
     },
     {
       "id": "cursor",
@@ -2056,7 +2306,8 @@
       "requiresAdmin": false,
       "check": {"command": "cursor"},
       "install": {"method": "winget", "id": "Anysphere.Cursor"},
-      "homepage": "https://cursor.com/"
+      "homepage": "https://cursor.com/",
+      "place": "windows"
     },
     {
       "id": "neovim",
@@ -2070,7 +2321,8 @@
       "requiresAdmin": true,
       "check": {"command": "nvim", "paths": ["%ProgramFiles%\\Neovim\\bin\\nvim.exe"]},
       "install": {"method": "winget", "id": "Neovim.Neovim"},
-      "homepage": "https://neovim.io/"
+      "homepage": "https://neovim.io/",
+      "place": "follows"
     },
     {
       "id": "helix",
@@ -2084,7 +2336,8 @@
       "requiresAdmin": false,
       "check": {"command": "hx"},
       "install": {"method": "winget", "id": "Helix.Helix"},
-      "homepage": "https://helix-editor.com/"
+      "homepage": "https://helix-editor.com/",
+      "place": "follows"
     },
     {
       "id": "sublime-text",
@@ -2098,7 +2351,8 @@
       "requiresAdmin": false,
       "check": {"command": "subl", "paths": ["%ProgramFiles%\\Sublime Text\\subl.exe"]},
       "install": {"method": "winget", "id": "SublimeHQ.SublimeText.4", "scope": "user"},
-      "homepage": "https://www.sublimetext.com/"
+      "homepage": "https://www.sublimetext.com/",
+      "place": "windows"
     },
     {
       "id": "notepad-plus-plus",
@@ -2112,7 +2366,8 @@
       "requiresAdmin": true,
       "check": {"paths": ["%ProgramFiles%\\Notepad++\\notepad++.exe"]},
       "install": {"method": "winget", "id": "Notepad++.Notepad++"},
-      "homepage": "https://notepad-plus-plus.org/"
+      "homepage": "https://notepad-plus-plus.org/",
+      "place": "windows"
     },
     {
       "id": "jetbrains-toolbox",
@@ -2126,7 +2381,8 @@
       "requiresAdmin": false,
       "check": {"paths": ["%LOCALAPPDATA%\\JetBrains\\Toolbox\\bin\\jetbrains-toolbox.exe"]},
       "install": {"method": "winget", "id": "JetBrains.Toolbox"},
-      "homepage": "https://www.jetbrains.com/toolbox-app/"
+      "homepage": "https://www.jetbrains.com/toolbox-app/",
+      "place": "windows"
     },
     {
       "id": "visual-studio",
@@ -2140,7 +2396,8 @@
       "requiresAdmin": true,
       "check": {"paths": ["%ProgramFiles%\\Microsoft Visual Studio\\18\\Community\\Common7\\IDE\\devenv.exe"]},
       "install": {"method": "winget", "id": "Microsoft.VisualStudio.Community"},
-      "homepage": "https://visualstudio.microsoft.com/"
+      "homepage": "https://visualstudio.microsoft.com/",
+      "place": "windows"
     },
     {
       "id": "claude-code",
@@ -2155,6 +2412,8 @@
       "check": {"command": "claude"},
       "install": {"method": "winget", "id": "Anthropic.ClaudeCode"},
       "homepage": "https://code.claude.com/docs",
+      "place": "follows",
+      "wslRequires": ["agent-sandbox"],
       "auth": {"command": "claude", "description": "Start Claude Code and sign in."}
     },
     {
@@ -2170,6 +2429,7 @@
       "check": {"command": "codex"},
       "install": {"method": "winget", "id": "OpenAI.Codex"},
       "homepage": "https://developers.openai.com/codex/cli",
+      "place": "follows",
       "auth": {"command": "codex login", "description": "Sign in to OpenAI."}
     },
     {
@@ -2186,6 +2446,8 @@
       "install": {"method": "npm", "package": "@google/gemini-cli"},
       "homepage": "https://github.com/google-gemini/gemini-cli",
       "requires": ["node"],
+      "place": "follows",
+      "wslRequires": ["node"],
       "auth": {"command": "gemini", "description": "Start Gemini CLI and sign in."}
     },
     {
@@ -2201,6 +2463,7 @@
       "check": {"command": "agy"},
       "install": {"method": "winget", "id": "Google.AntigravityCLI"},
       "homepage": "https://antigravity.google/",
+      "place": "follows",
       "auth": {"command": "agy", "description": "Start Antigravity CLI and sign in."}
     },
     {
@@ -2216,6 +2479,7 @@
       "check": {"command": "copilot"},
       "install": {"method": "winget", "id": "GitHub.Copilot", "scope": "user"},
       "homepage": "https://github.com/features/copilot/cli",
+      "place": "follows",
       "auth": {"command": "copilot login", "description": "Sign in to GitHub Copilot."}
     },
     {
@@ -2231,7 +2495,21 @@
       "check": {"command": "opencode"},
       "install": {"method": "winget", "id": "Anomaly.OpenCode"},
       "homepage": "https://opencode.ai/",
+      "place": "follows",
       "auth": {"command": "opencode auth login", "description": "Add a model provider."}
+    },
+    {
+      "id": "agent-sandbox",
+      "component": "ai-agents",
+      "kind": "tool",
+      "name": "Sandbox for AI agents",
+      "description": "bubblewrap and socat, which Claude Code uses to limit what the commands it runs can reach.",
+      "aliases": ["bubblewrap"],
+      "group": "Command-line agents",
+      "default": false,
+      "requiresAdmin": false,
+      "homepage": "https://code.claude.com/docs/en/sandboxing",
+      "place": "wsl-mode"
     },
     {
       "id": "ollama",
@@ -2245,7 +2523,8 @@
       "requiresAdmin": false,
       "check": {"command": "ollama"},
       "install": {"method": "winget", "id": "Ollama.Ollama"},
-      "homepage": "https://ollama.com/"
+      "homepage": "https://ollama.com/",
+      "place": "windows"
     },
     {
       "id": "wsl",
@@ -2259,7 +2538,8 @@
       "requiresAdmin": true,
       "check": {},
       "install": {"method": "builtin"},
-      "homepage": "https://learn.microsoft.com/windows/wsl/"
+      "homepage": "https://learn.microsoft.com/windows/wsl/",
+      "place": "windows"
     },
     {
       "id": "wsl-distro",
@@ -2274,20 +2554,22 @@
       "check": {},
       "install": {"method": "builtin"},
       "homepage": "https://learn.microsoft.com/windows/wsl/basic-commands",
-      "requires": ["wsl"]
+      "requires": ["wsl"],
+      "place": "windows"
     },
     {
       "id": "wsl-config",
       "component": "wsl-docker-cli",
       "kind": "setting",
       "name": "WSL settings",
-      "description": "Creates a .wslconfig suited to this Windows build. An existing file is never changed.",
+      "description": "Passes the Windows proxy and DNS on to Linux, unless you already have a .wslconfig.",
       "group": "WSL",
       "default": true,
       "requiresAdmin": false,
       "check": {"paths": ["%USERPROFILE%\\.wslconfig"]},
       "install": {"method": "builtin"},
-      "homepage": "https://learn.microsoft.com/windows/wsl/wsl-config"
+      "homepage": "https://learn.microsoft.com/windows/wsl/wsl-config",
+      "place": "windows"
     },
     {
       "id": "wsl-toolset",
@@ -2302,7 +2584,46 @@
       "check": {},
       "install": {"method": "builtin"},
       "homepage": "https://docs.ansible.com/ansible/latest/os_guide/intro_windows.html",
-      "requires": ["wsl-distro"]
+      "requires": ["wsl-distro"],
+      "place": "windows-mode"
+    },
+    {
+      "id": "wsl-open",
+      "component": "wsl-docker-cli",
+      "kind": "setting",
+      "name": "Open links on Windows",
+      "description": "Opens web links from Linux, such as sign-in pages, in your Windows browser.",
+      "group": "WSL",
+      "default": true,
+      "requiresAdmin": false,
+      "homepage": "https://learn.microsoft.com/windows/wsl/filesystems",
+      "place": "wsl-mode"
+    },
+    {
+      "id": "chrome-link",
+      "component": "wsl-docker-cli",
+      "kind": "setting",
+      "name": "Chrome link for AI agents",
+      "description": "Lets agents in Linux drive Chrome on Windows. While remote debugging is on in Chrome, any program you run can control that signed-in browser. Needs mirrored WSL networking, which can disturb Docker and some VPNs.",
+      "group": "WSL",
+      "default": false,
+      "requiresAdmin": false,
+      "homepage": "https://github.com/ChromeDevTools/chrome-devtools-mcp/blob/main/docs/troubleshooting.md",
+      "place": "wsl-mode",
+      "wslRequires": ["wsl-config"]
+    },
+    {
+      "id": "docker-engine",
+      "component": "wsl-docker-cli",
+      "kind": "tool",
+      "name": "Docker Engine",
+      "description": "Docker in Linux, with Compose and Buildx. Free, without a desktop app.",
+      "group": "Container engine",
+      "default": true,
+      "requiresAdmin": false,
+      "homepage": "https://docs.docker.com/engine/",
+      "exclusiveGroup": "container-engine",
+      "place": "wsl-mode"
     },
     {
       "id": "docker-cli",
@@ -2317,7 +2638,8 @@
       "check": {"command": "docker"},
       "install": {"method": "winget", "id": "Docker.DockerCLI"},
       "homepage": "https://docs.docker.com/reference/cli/docker/",
-      "exclusiveGroup": "container-engine"
+      "exclusiveGroup": "container-engine",
+      "place": "windows-mode"
     },
     {
       "id": "docker-desktop",
@@ -2332,7 +2654,8 @@
       "install": {"method": "winget", "id": "Docker.DockerDesktop"},
       "homepage": "https://www.docker.com/products/docker-desktop/",
       "exclusiveGroup": "container-engine",
-      "requires": ["wsl"]
+      "requires": ["wsl"],
+      "place": "windows"
     },
     {
       "id": "podman",
@@ -2348,7 +2671,8 @@
       "install": {"method": "winget", "id": "RedHat.Podman"},
       "homepage": "https://podman.io/",
       "exclusiveGroup": "container-engine",
-      "requires": ["wsl"]
+      "requires": ["wsl"],
+      "place": "follows"
     },
     {
       "id": "rancher-desktop",
@@ -2364,7 +2688,8 @@
       "install": {"method": "winget", "id": "SUSE.RancherDesktop"},
       "homepage": "https://rancherdesktop.io/",
       "exclusiveGroup": "container-engine",
-      "requires": ["wsl"]
+      "requires": ["wsl"],
+      "place": "windows"
     },
     {
       "id": "docker-compose",
@@ -2378,7 +2703,8 @@
       "requiresAdmin": false,
       "check": {"command": "docker-compose"},
       "install": {"method": "winget", "id": "Docker.DockerCompose"},
-      "homepage": "https://docs.docker.com/compose/"
+      "homepage": "https://docs.docker.com/compose/",
+      "place": "follows"
     },
     {
       "id": "docker-buildx",
@@ -2392,7 +2718,8 @@
       "requiresAdmin": false,
       "check": {"command": "docker-buildx"},
       "install": {"method": "winget", "id": "Docker.Buildx"},
-      "homepage": "https://docs.docker.com/build/"
+      "homepage": "https://docs.docker.com/build/",
+      "place": "follows"
     },
     {
       "id": "lazydocker",
@@ -2406,7 +2733,8 @@
       "requiresAdmin": false,
       "check": {"command": "lazydocker"},
       "install": {"method": "winget", "id": "JesseDuffield.Lazydocker"},
-      "homepage": "https://github.com/jesseduffield/lazydocker"
+      "homepage": "https://github.com/jesseduffield/lazydocker",
+      "place": "follows"
     },
     {
       "id": "dive",
@@ -2420,7 +2748,8 @@
       "requiresAdmin": false,
       "check": {"command": "dive"},
       "install": {"method": "winget", "id": "wagoodman.dive"},
-      "homepage": "https://github.com/wagoodman/dive"
+      "homepage": "https://github.com/wagoodman/dive",
+      "place": "follows"
     },
     {
       "id": "hadolint",
@@ -2434,7 +2763,8 @@
       "requiresAdmin": false,
       "check": {"command": "hadolint"},
       "install": {"method": "winget", "id": "hadolint.hadolint"},
-      "homepage": "https://github.com/hadolint/hadolint"
+      "homepage": "https://github.com/hadolint/hadolint",
+      "place": "follows"
     },
     {
       "id": "agents-md",
@@ -2448,7 +2778,8 @@
       "requiresAdmin": false,
       "check": {"paths": ["%USERPROFILE%\\AGENTS.md"]},
       "install": {"method": "builtin"},
-      "homepage": "https://agents.md/"
+      "homepage": "https://agents.md/",
+      "place": "windows"
     },
     {
       "id": "agents-wiring",
@@ -2462,7 +2793,8 @@
       "check": {},
       "install": {"method": "builtin"},
       "homepage": "https://agents.md/",
-      "requires": ["agents-md"]
+      "requires": ["agents-md"],
+      "place": "windows"
     },
     {
       "id": "agents-skills",
@@ -2475,7 +2807,8 @@
       "requiresAdmin": false,
       "check": {},
       "install": {"method": "builtin"},
-      "homepage": "https://agentskills.io/"
+      "homepage": "https://agentskills.io/",
+      "place": "windows"
     }
   ],
   "profiles": [
@@ -2491,7 +2824,8 @@
       "name": "Developer",
       "description": "Everyday development: Node.js, Python, Git tools, VS Code and WSL.",
       "aliases": ["software engineer", "software developer", "programmer", "programming", "coding", "software", "npm", "yarn", "frontend", "front end", "backend", "back end", "full stack", "fullstack", "web apps", "mobile apps", "data scientist", "data science", "data engineer", "data analyst", "machine learning", "student", "tester", "write code", "developpeur", "developpe", "entwickler", "softwareentwickler", "programmierer", "entwickle", "desarrollador", "desarrollo", "programador", "desenvolvedor", "sviluppatore", "ontwikkelaar"],
-      "components": ["devdrive", "windows", "shelltools", "shells", "runtimes", "git-clis", "editors", "wsl-docker-cli"]
+      "components": ["devdrive", "windows", "shelltools", "shells", "runtimes", "git-clis", "editors", "wsl-docker-cli"],
+      "items": ["build-essential"]
     },
     {
       "id": "devops",
@@ -2499,7 +2833,7 @@
       "description": "Kubernetes, infrastructure as code, GitOps, CI and security tools on top of a scripting setup. Add the cloud CLIs you use.",
       "aliases": ["devops", "devsecops", "ansible", "playbooks", "platform engineer", "platform engineering", "platform team", "infrastructure", "infrastructure as code", "infra", "cloud engineer", "cloud architect", "cloud engineering", "cloud platform", "sysadmin", "system administrator", "systems administrator", "systems engineer", "release engineer", "build engineer", "ci/cd", "pipelines", "deployments", "gitops", "infraestructura", "infrastruktur"],
       "components": ["devdrive", "windows", "shelltools", "shells", "runtimes", "git-clis", "devops", "editors", "wsl-docker-cli"],
-      "items": ["argocd", "tflint", "terraform-docs", "kubeconform", "kind", "actionlint", "gitleaks", "shellcheck", "xh"]
+      "items": ["argocd", "tflint", "terraform-docs", "kubeconform", "kind", "actionlint", "gitleaks", "shellcheck", "xh", "build-essential"]
     },
     {
       "id": "sre",
@@ -2515,7 +2849,7 @@
       "name": "Everything common",
       "description": "All of the Developer, DevOps and SRE tools with the main languages and cloud CLIs. AI agents and alternative editors stay opt-in.",
       "components": ["devdrive", "windows", "shelltools", "shells", "runtimes", "git-clis", "devops", "sre", "editors", "wsl-docker-cli"],
-      "items": ["actionlint", "amtool", "argocd", "aws-cli", "azure-cli", "bottom", "bun", "cosign", "direnv", "dive", "dotnet-sdk", "flux", "gcloud", "gitleaks", "glab", "go", "gping", "grpcurl", "hadolint", "helmfile", "httpie", "java", "just", "kind", "kubeconform", "kubeseal", "nmap", "opentofu", "packer", "pre-commit", "rust", "shellcheck", "syft", "terraform-docs", "terragrunt", "tflint", "vegeta", "wireguard", "wsl-toolset", "xh"]
+      "items": ["actionlint", "amtool", "ansible", "argocd", "aws-cli", "azure-cli", "bottom", "build-essential", "bun", "cosign", "direnv", "dive", "dotnet-sdk", "flux", "gcloud", "gitleaks", "glab", "go", "gping", "grpcurl", "hadolint", "helmfile", "httpie", "java", "just", "kind", "kubeconform", "kubeseal", "nmap", "opentofu", "packer", "pre-commit", "rsync", "rust", "shellcheck", "syft", "terraform-docs", "terragrunt", "tflint", "vegeta", "wireguard", "wsl-toolset", "xh"]
     }
   ]
 }

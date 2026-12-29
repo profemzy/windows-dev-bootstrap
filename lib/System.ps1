@@ -540,7 +540,7 @@ function Test-WslPackageInstalled {
 function Get-WslDistro {
     <#
     .SYNOPSIS
-        The user's registered distributions as { Name; Version; IsDefault }, read from the registry so that
+        The user's registered distributions as { Name; Version; IsDefault; IsUbuntu }, read from the registry so that
         wsl.exe is never started.
     #>
     $root = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss'
@@ -553,8 +553,67 @@ function Get-WslDistro {
         # The 'Version' value is the format of the file system. This flag is what makes it WSL 2.
         $version = 1
         if ([int]$key.GetValue('Flags', 0) -band 8) { $version = 2 }
-        [PSCustomObject]@{ Name = $name; Version = $version; IsDefault = ($key.PSChildName -eq $default) }
+        # Newer versions of WSL record what a distribution is, which still holds after it got another name.
+        $ubuntu = ([string]$key.GetValue('Flavor') -eq 'ubuntu' -or $name -match '\AUbuntu(-\d+\.\d+)?\z')
+        [PSCustomObject]@{ Name = $name; Version = $version; IsDefault = ($key.PSChildName -eq $default); IsUbuntu = $ubuntu }
     }
+}
+
+function Get-DistroCandidate {
+    <#
+    .SYNOPSIS
+        The distributions on this PC that 'auto' can stand for: every Ubuntu, whatever its name, with the default
+        one first. When some run as the wanted WSL version, only those.
+    #>
+    param([Parameter(Mandatory = $true)][int]$WslVersion)
+    $ubuntu = @(Get-WslDistro | Where-Object { $_.IsUbuntu })
+    $fitting = @($ubuntu | Where-Object { $_.Version -eq $WslVersion })
+    if ($fitting.Count -gt 0) { $ubuntu = $fitting }
+    @($ubuntu | Where-Object { $_.IsDefault }) + @($ubuntu | Where-Object { -not $_.IsDefault } | Sort-Object -Property Name)
+}
+
+function Select-RunDistro {
+    <#
+    .SYNOPSIS
+        Puts the name of the distribution to use into the config. 'auto' takes the Ubuntu of this PC, asks when
+        there are several, and stands for a new Ubuntu when there is none.
+    .DESCRIPTION
+        'Ubuntu' is what older setup files say for the same thing, unless a distribution has exactly that name.
+        Any other name is followed as it is. It only asks when the run puts something into the distribution.
+        Without anybody to ask it stops, because a guess could change the wrong system.
+    #>
+    param(
+        [Parameter(Mandatory = $true)][PSCustomObject]$Context,
+        [Parameter(Mandatory = $true)][PSCustomObject]$Selection
+    )
+    $config = $Context.Config
+    if ($config.distroName -notin @('auto', 'Ubuntu')) { return }
+    if ($config.distroName -eq 'Ubuntu' -and @(Get-WslDistro | Where-Object { $_.Name -eq 'Ubuntu' }).Count -gt 0) { return }
+    $names = @(Get-DistroCandidate -WslVersion $config.wslVersion | ForEach-Object { $_.Name })
+    if ($names.Count -eq 0) { $config.distroName = 'Ubuntu'; return }
+    $needed = ($Context.Mode -ne 'audit' -and @($Selection.Sides | Where-Object { $_.Side -eq 'wsl' -or $_.Id -eq 'wsl-toolset' }).Count -gt 0)
+    if ($names.Count -eq 1 -or -not $needed) {
+        $config.distroName = $names[0]
+    } elseif ($Context.NonInteractive -or (Test-GuiMode)) {
+        throw "This PC has several Ubuntu systems: $($names -join ', '). Choose one with -DistroName, or with distroName in the setup file."
+    } else {
+        $config.distroName = Read-Choice -Prompt 'This PC has several Ubuntu systems. Which one should be set up?' -Option $names
+    }
+    Write-LogInfo "Using $($config.distroName), which is already on this PC."
+}
+
+function Test-WslDistroUnfinished {
+    <#
+    .SYNOPSIS
+        True when WSL has the name of a distribution, but is still installing or removing it, or was interrupted.
+    #>
+    param([Parameter(Mandatory = $true)][string]$Name)
+    $root = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss'
+    if (-not (Test-IsWindows) -or -not (Test-Path -LiteralPath $root)) { return $false }
+    foreach ($key in @(Get-ChildItem -LiteralPath $root -ErrorAction SilentlyContinue)) {
+        if ([string]$key.GetValue('DistributionName') -eq $Name -and $key.GetValue('State', 1) -ne 1) { return $true }
+    }
+    return $false
 }
 
 function Test-RebootPending {

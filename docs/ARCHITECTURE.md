@@ -53,6 +53,8 @@ It has three layers, joined by the contracts in this document:
       "homepage": "https://kubernetes.io/docs/reference/kubectl/",
       "exclusiveGroup": null,           // optional: at most one selected item per value
       "requires": [],                   // optional: item ids that are selected along with this one
+      "place": "follows",               // optional: where it lives, see "Tools in Linux". Default "windows"
+      "wslRequires": [],                // optional: replaces "requires" when the item is only in Linux
       "auth": null                      // optional: { "command": "gh auth login", "description": "..." }
     }
   ],
@@ -118,8 +120,10 @@ All fields are optional; explicit CLI parameters override it. Unknown fields are
   "excludeItems": [],
   "devDrive": "auto",          // auto | none | a drive letter
   "projectsDir": "",           // empty: <dev drive>:\Projects, or %USERPROFILE%\Projects without one
+  "toolsIn": "windows",        // windows | wsl, see "Tools in Linux"
+  "linuxUser": "",             // empty: the distribution's default user, or one named after the Windows user
   "wslVersion": 2,
-  "distroName": "Ubuntu",
+  "distroName": "auto",
   "nodeVersion": "lts",
   "pythonVersion": "3.13",
   "gitUserName": "",
@@ -139,7 +143,7 @@ is accepted as a workspace. Cache variables the user already set are preserved.
 ## Engine CLI
 
 `Install-All.ps1 [-Mode install|update|audit] [-ConfigFile] [-Profile] [-Components] [-Skip] [-IncludeItems]
-[-ExcludeItems] [-DevDrive] [-ProjectsDir] [-WslVersion] [-DistroName] [-NodeVersion] [-PythonVersion]
+[-ExcludeItems] [-ToolsIn] [-LinuxUser] [-DevDrive] [-ProjectsDir] [-WslVersion] [-DistroName] [-NodeVersion] [-PythonVersion]
 [-GitUserName] [-GitUserEmail] [-BundlePath] [-DryRun] [-NonInteractive] [-Json] [-ListItems] [-Help]`
 
 - `install`: installs what is missing. `update`: upgrades selected items that are already installed.
@@ -196,6 +200,97 @@ Item `status` is `installed`, `updated`, `already-present`, `planned` (dry run),
 The app answers a prompt on stdin with `<promptId> y` or `<promptId> n`. Replies with another id are ignored.
 End of input answers **no**, never the default.
 
+## Tools in Linux
+
+With `toolsIn: "wsl"`, command-line tools and terminal agents go into Ubuntu under WSL 2, and apps with windows stay on Windows.
+A missing `toolsIn` means `windows`, and then everything in this document works as it did before.
+The reasons are in `docs/design/wsl-first.md`. Where that plan and this section differ, this section wins.
+
+### Where an item lives
+
+| `place` | `toolsIn: windows` | `toolsIn: wsl` | Example |
+|---|---|---|---|
+| `windows` (default) | Windows | Windows | `vscode` |
+| `follows` | Windows | Linux | `kubectl` |
+| `both` | Windows | Windows and Linux | `git` |
+| `windows-mode` | Windows | not offered | `docker-cli` |
+| `wsl-mode` | not offered | Linux | `docker-engine` |
+
+An item in Linux has the same id in `linux/apply.sh`. The catalog does not say how Linux installs it.
+
+### Selection
+
+The rules under "Resolving a selection" hold, with these additions:
+
+- An item that is not offered is never a default. If it was asked for by name, it is dropped with a warning, so that one file works in both modes.
+- An item that is only in Linux follows `wslRequires` and not `requires`. An item on both sides follows both.
+- Any item in Linux brings in `wsl` and `wsl-distro`.
+- `toolsIn: "wsl"` with `wslVersion: 1` is an error.
+
+The result is a list of pairs of item and side. Both implementations are tested with the shared fixtures, which gain `toolsIn` and `expectSides`.
+
+### The Linux installer
+
+`linux/` holds a copy of one commit of https://github.com/profemzy/ubuntu-dev-bootstrap.
+`linux/SOURCE.json` names the commit and the SHA-256 of every file, and a test compares them.
+`tools/Update-LinuxInstaller.ps1` is the only way to change the copy. Never edit it by hand.
+
+The engine copies the folder into a new folder that only root can write to, runs it from there, and removes it afterwards:
+
+```text
+wsl.exe --distribution <name> --user root --exec bash <copy>/apply.sh --user <user> --items <ids> --events
+        [--node-version <v>] [--python-version <v>] [--dry-run | --check | --update]
+```
+
+It prints `@@BOOTSTRAP_PLAN@@`, `@@BOOTSTRAP_ITEM_START@@` and `@@BOOTSTRAP_ITEM_DONE@@` lines, with the item statuses of this document.
+The engine turns them into its own events as they arrive. Every other line is log text.
+An item without a `DONE` line is `failed`. Ids that the Linux side adds by itself are logged, not reported.
+
+### Order of a run
+
+1. The Windows items of each component, in catalog order. A component with none is not a step.
+2. One last step with the id `linux`, for all Linux items. Each item keeps its own component.
+
+If Windows must restart first, or the engine runs as another person's administrator, all Linux items are `skipped` with the reason.
+A dry run or an audit never installs or creates a distribution. Without one, Linux items are `planned` or `missing`.
+
+### The Linux user
+
+- `distroName: "auto"` uses the Ubuntu on this PC, whatever its name, and stands for a new `Ubuntu` when there is none.
+  With several, the command line asks, and the app makes the user choose.
+  Without anybody to ask, the run stops before it changes anything.
+  It only asks when something goes into the distribution, which is an item in Linux or `wsl-toolset`.
+  `"Ubuntu"` means the same, for older setup files, unless a distribution has exactly that name.
+  Any other name is followed exactly.
+- The audit gives each distribution `isUbuntu`.
+- An existing distribution keeps its default user. It is never changed, unless that user is root.
+- A new one gets `linuxUser`, or a valid name made from the Windows user name, without a question and without a password.
+- The app then offers a step that sets the password in a terminal. The engine never sees one.
+- systemd is turned on in `/etc/wsl.conf` when the file does not mention it.
+  An explicit `systemd=false` is kept, with a warning.
+  Other settings in that file are kept, and the file is backed up.
+- A distribution that was already in use is not restarted.
+  The log then gives the command that does it.
+
+### Networking
+
+`wsl-config` no longer sets `networkingMode=mirrored`, except when `chrome-link` is selected, which needs it.
+An existing `.wslconfig` is never replaced.
+
+### Events and audit
+
+- `PLAN` items, `ITEM_START`, `ITEM_DONE` and audit items gain `side`: `windows` or `wsl`. Missing means `windows`.
+  An item on both sides appears twice, so `id` plus `side` is the key.
+- `system` gains `memoryGb`. `system.wsl` gains `virtualization`, `policyBlocked`, `defaultUser` and `systemd`, each `null` when unknown.
+  The last two are about the chosen distribution, and are only read when it is already running or `toolsIn` is `wsl`.
+- An audit looks inside Linux only with `toolsIn: "wsl"`, because that starts the distribution.
+- `report.json` gains `side` on each item, `linux` and `changes`.
+  `linux` holds the distribution, WSL version, installer commit, user, exact command and exit code.
+- `changes` lists changed files with their backups, and a distribution or user that the run created.
+  It is also written to `changes.json` during the run, so that a stopped run leaves it behind.
+  For Linux it comes from two log lines of `apply.sh`: `Backed up <path> to <path>` and `Created <path>`.
+- If something that other tools need fails, such as `mise`, the run exits with 2 even when no planned item failed.
+
 ## Describe your work (app)
 
 The box on the Role step turns a description into a proposal.
@@ -226,7 +321,7 @@ The format is in `prompt.ts`.
 These rules hold for every source of an answer:
 
 - It can set the role, tick or untick catalog items, and set the Node.js and Python versions if the user wrote them.
-  Every other field is ignored: drive, folders, WSL, distribution, Git identity and `bundlePath`.
+  Every other field is ignored: drive, folders, `toolsIn`, Linux user, WSL, distribution, Git identity and `bundlePath`.
 - Unknown ids are dropped, never guessed.
   An item whose quote is not in the user's text starts unticked, and so do `tailscale`, `wireguard`, `cloudflared` and `rclone`, which open a network path or copy data out.
 - If two container engines are wanted, neither is chosen and the app asks.
@@ -239,7 +334,7 @@ Do not add aliases for single cases: the cases stand for people we have not met.
 
 ## Files the engine writes
 
-Under `%LOCALAPPDATA%\WinDevBootstrap\`: `runs\<yyyyMMdd-HHmmss>\report.json` and `run.log`, and
+Under `%LOCALAPPDATA%\WinDevBootstrap\`: `runs\<yyyyMMdd-HHmmss>\report.json`, `run.log` and `changes.json`, and
 `backups\<yyyyMMdd-HHmmss>\` holding originals of changed user files with a `manifest.json` of
 `{ original, backup }`. Dry runs and audits write none of these.
 

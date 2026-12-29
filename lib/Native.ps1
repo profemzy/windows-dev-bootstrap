@@ -94,3 +94,109 @@ function Invoke-Native {
     }
     return [PSCustomObject]@{ ExitCode = $exitCode; Output = ($lines -join "`n") }
 }
+
+function Join-NativeArgument {
+    <#
+    .SYNOPSIS
+        One command line that Windows programs split back into exactly these arguments (CommandLineToArgvW).
+    #>
+    param([AllowEmptyCollection()][AllowEmptyString()][string[]]$ArgumentList = @())
+    $quoted = foreach ($argument in $ArgumentList) {
+        if ($argument -ne '' -and $argument -notmatch '[\s"]') { $argument; continue }
+        # Backslashes are special only in front of a quote, the closing one included.
+        '"' + ($argument -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"'
+    }
+    return (@($quoted) -join ' ')
+}
+
+function Invoke-NativeStream {
+    <#
+    .SYNOPSIS
+        Runs a program and calls -OnLine for every line as it arrives. Returns { ExitCode; TimedOut }.
+    .DESCRIPTION
+        For output that has to be read exactly, which Invoke-Native cannot promise: there, the text goes through
+        the console's code page, and Windows PowerShell 5.1 turns errors into error records.
+
+        Output is read as UTF-8. Both streams are read all the time, so neither can fill up and stall the program.
+        Standard input is closed after -StandardInput, which must be ASCII. Windows PowerShell 5.1 can put a byte
+        order mark in front of it, so the program must be able to ignore one. When the pipeline is stopped or a time
+        limit is reached, the program is stopped too. Does not touch $LASTEXITCODE.
+    .PARAMETER OnLine
+        Called with -Line and -IsError. It runs below this function, so it can see the variables of both. Give the
+        ones it needs names of their own.
+    .PARAMETER TimeoutSeconds
+        0 waits for as long as it takes.
+    #>
+    param(
+        [Parameter(Mandatory = $true)][string]$FilePath,
+        [AllowEmptyCollection()][AllowEmptyString()][string[]]$ArgumentList = @(),
+        [scriptblock]$OnLine,
+        [AllowEmptyString()][string]$StandardInput = '',
+        [int]$TimeoutSeconds = 0
+    )
+    # Looked up here: Process.Start would try the current folder first.
+    $command = Get-Command -Name $FilePath -CommandType Application -ErrorAction Stop | Select-Object -First 1
+    $start = New-Object System.Diagnostics.ProcessStartInfo
+    $start.FileName = $command.Source
+    $start.Arguments = Join-NativeArgument -ArgumentList $ArgumentList
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardInput = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $start.StandardOutputEncoding = New-Object System.Text.UTF8Encoding($false)
+    $start.StandardErrorEncoding = New-Object System.Text.UTF8Encoding($false)
+
+    $process = New-Object System.Diagnostics.Process
+    $process.StartInfo = $start
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    $quiet = [System.Diagnostics.Stopwatch]::StartNew()
+    $timedOut = $false
+    $finished = $false
+    [void]$process.Start()
+    try {
+        $bytes = [System.Text.Encoding]::ASCII.GetBytes($StandardInput)
+        # In the background, because the program may write a lot before it reads all of this.
+        $writing = $process.StandardInput.BaseStream.WriteAsync($bytes, 0, $bytes.Length)
+        $inputOpen = $true
+        $readers = @(
+            @{ Stream = $process.StandardOutput; Next = $process.StandardOutput.ReadLineAsync(); IsError = $false }
+            @{ Stream = $process.StandardError; Next = $process.StandardError.ReadLineAsync(); IsError = $true }
+        )
+        while ($readers.Count -gt 0) {
+            if ($inputOpen -and $writing.IsCompleted) {
+                $inputOpen = $false
+                # The program may have ended without reading it all, which its exit code will explain.
+                try { $process.StandardInput.Close() } catch { Write-Verbose "Input: $($_.Exception.Message)" }
+            }
+            $waiting = [System.Threading.Tasks.Task[]]@($readers | ForEach-Object { $_.Next })
+            # Short waits, so that Ctrl+C is noticed.
+            $ready = [System.Threading.Tasks.Task]::WaitAny($waiting, 200)
+            if ($ready -ge 0) {
+                $reader = $readers[$ready]
+                $line = $null
+                if ($reader.Next.Status -eq 'RanToCompletion') { $line = $reader.Next.Result }
+                if ($null -eq $line) {
+                    $readers = @($readers | Where-Object { $_ -ne $reader })
+                } else {
+                    $quiet.Restart()
+                    $reader.Next = $reader.Stream.ReadLineAsync()
+                    if ($OnLine) { & $OnLine -Line $line -IsError $reader.IsError | Out-Null }
+                }
+            }
+            # A program left behind in the background can hold on to the pipes after ours has ended.
+            if ($process.HasExited -and $quiet.Elapsed.TotalSeconds -gt 5) { break }
+            if ($TimeoutSeconds -gt 0 -and $clock.Elapsed.TotalSeconds -gt $TimeoutSeconds) { $timedOut = $true; break }
+        }
+        while (-not $timedOut -and -not $process.WaitForExit(200)) {
+            if ($TimeoutSeconds -gt 0 -and $clock.Elapsed.TotalSeconds -gt $TimeoutSeconds) { $timedOut = $true }
+        }
+        $finished = -not $timedOut
+        $exitCode = -1
+        if ($finished) { $exitCode = $process.ExitCode }
+        return [PSCustomObject]@{ ExitCode = $exitCode; TimedOut = $timedOut }
+    } finally {
+        if (-not $finished) { try { $process.Kill() } catch { Write-Verbose 'The program had already ended.' } }
+        $process.Dispose()
+    }
+}

@@ -17,6 +17,7 @@ export interface Distro {
   state: string | null;
   version: number | null;
   isDefault: boolean;
+  isUbuntu: boolean;
 }
 
 export interface Audit {
@@ -79,7 +80,7 @@ export function readAudit(raw: unknown): Audit {
     wsl: {
       available: flag(wsl.available),
       distros: list(wsl.distros)
-        .map((d) => ({ name: text(d.name) ?? '', state: text(d.state), version: number(d.version), isDefault: d.isDefault === true }))
+        .map((d) => ({ name: text(d.name) ?? '', state: text(d.state), version: number(d.version), isDefault: d.isDefault === true, isUbuntu: d.isUbuntu === true }))
         .filter((d) => d.name),
     },
     items: new Map(

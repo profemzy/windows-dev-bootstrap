@@ -3,9 +3,15 @@
 
 *.bash text eol=lf
 *.ps1  text eol=lf
+*.sh   text eol=lf
+wsl.exe text eol=lf
 
 *.png  binary
 *.ico  binary
 *.icns binary
 *.gif  binary
 *.jpg  binary
+
+# Byte for byte what linux/SOURCE.json names, so Git must not change anything there. The files have LF endings.
+linux/** -text
+linux/SOURCE.json text eol=lf

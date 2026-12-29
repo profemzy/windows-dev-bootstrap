@@ -121,9 +121,9 @@ Describe 'Invoke-CatalogItem' {
         Mock Write-StdoutLine { [void]$script:events.Add($Line) }
         $env:WINDEV_GUI_MODE = '1'
         try { Invoke-CatalogItem -Context $context -Item $item -Test { $true } } finally { $env:WINDEV_GUI_MODE = $null }
-        $script:events[0] | Should -BeExactly '@@WINDEV_ITEM_START@@{"id":"demo","component":"shelltools"}'
+        $script:events[0] | Should -BeExactly '@@WINDEV_ITEM_START@@{"id":"demo","component":"shelltools","side":"windows"}'
         $done = ConvertFrom-Json ($script:events[1] -replace '^@@WINDEV_ITEM_DONE@@')
-        $done.PSObject.Properties.Name | Should -Be @('id', 'component', 'status', 'message')
+        $done.PSObject.Properties.Name | Should -Be @('id', 'component', 'side', 'status', 'message')
     }
 }
 

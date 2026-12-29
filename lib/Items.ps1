@@ -150,21 +150,25 @@ function Complete-CatalogItem {
         [Parameter(Mandatory = $true)][PSCustomObject]$Context,
         [Parameter(Mandatory = $true)][PSCustomObject]$Item,
         [Parameter(Mandatory = $true)][string]$Status,
-        [AllowNull()][AllowEmptyString()][string]$Message = ''
+        [AllowNull()][AllowEmptyString()][string]$Message = '',
+        [ValidateSet('windows', 'wsl')][string]$Side = 'windows'
     )
     [void](Get-RunState -Context $Context).Results.Add([PSCustomObject][ordered]@{
-            id = $Item.id; component = $Item.component; status = $Status; message = $Message
+            id = $Item.id; component = $Item.component; side = $Side; status = $Status; message = $Message
         })
+    # Names such as "Git for Windows" would mislead there.
+    $label = $Item.name
+    if ($Side -eq 'wsl') { $label = "$($Item.id) (Linux)" }
     $detail = ''
     if ($Message) { $detail = " - $Message" }
     switch ($Status) {
-        'failed' { Write-LogError "$($Item.name): failed$detail" }
-        'needs-admin' { Write-LogWarn "$($Item.name): needs administrator rights$detail" }
-        'planned' { Write-LogDryRun "$($Item.name)$detail" }
-        'skipped' { Write-LogInfo "$($Item.name): skipped$detail" }
-        default { Write-LogSuccess "$($Item.name): $($Status -replace '-', ' ')$detail" }
+        'failed' { Write-LogError "${label}: failed$detail" }
+        'needs-admin' { Write-LogWarn "${label}: needs administrator rights$detail" }
+        'planned' { Write-LogDryRun "$label$detail" }
+        'skipped' { Write-LogInfo "${label}: skipped$detail" }
+        default { Write-LogSuccess "${label}: $($Status -replace '-', ' ')$detail" }
     }
-    Write-GuiEvent -Type 'ITEM_DONE' -Payload ([ordered]@{ id = $Item.id; component = $Item.component; status = $Status; message = $Message })
+    Write-GuiEvent -Type 'ITEM_DONE' -Payload ([ordered]@{ id = $Item.id; component = $Item.component; side = $Side; status = $Status; message = $Message })
 }
 
 function Invoke-CatalogItem {
@@ -202,7 +206,7 @@ function Invoke-CatalogItem {
     $ErrorActionPreference = 'Stop'
     $windevAudit = ($Context.Mode -eq 'audit')
     if (-not $windevAudit) {
-        Write-GuiEvent -Type 'ITEM_START' -Payload ([ordered]@{ id = $Item.id; component = $Item.component })
+        Write-GuiEvent -Type 'ITEM_START' -Payload ([ordered]@{ id = $Item.id; component = $Item.component; side = 'windows' })
         Write-LogLine -Line ''
         Write-LogInfo $Item.name
     }
@@ -230,7 +234,7 @@ function Invoke-CatalogItem {
         if ($windevSeen.Present -eq $true) { $windevStatus = 'installed' }
         if ($windevSeen.Present -eq $false) { $windevStatus = 'missing' }
         [void](Get-RunState -Context $Context).Results.Add([PSCustomObject][ordered]@{
-                id = $Item.id; status = $windevStatus; version = $windevSeen.Version; path = $windevSeen.Path
+                id = $Item.id; side = 'windows'; status = $windevStatus; version = $windevSeen.Version; path = $windevSeen.Path
             })
         return
     }

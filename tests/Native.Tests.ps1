@@ -65,3 +65,65 @@ Describe 'ConvertTo-CleanOutput' {
         ConvertTo-CleanOutput "10%`r$([char]27)[32mDone$([char]27)[0m" | Should -BeExactly 'Done'
     }
 }
+
+Describe 'Join-NativeArgument' {
+    It 'quotes as Windows programs expect' {
+        Join-NativeArgument -ArgumentList @('plain', 'two words', '', 'a"b', 'C:\dir with space\', 'C:\x\', 'q\"r', 'tab	x') |
+            Should -BeExactly ('plain "two words" "" "a\"b" "C:\dir with space\\" C:\x\ "q\\\"r" "tab	x"' -replace '\\t', '\t')
+        Join-NativeArgument -ArgumentList @() | Should -BeExactly ''
+    }
+}
+
+Describe 'Invoke-NativeStream' {
+    BeforeAll {
+        function Invoke-Stream {
+            param([string]$Command, [hashtable]$More = @{})
+            $script:seen = New-Object System.Collections.ArrayList
+            Invoke-NativeStream -FilePath $PowerShellPath -ArgumentList @('-NoProfile', '-Command', $Command) @More -OnLine {
+                param([string]$Line, [bool]$IsError)
+                [void]$script:seen.Add([PSCustomObject]@{ Line = $Line; IsError = $IsError; At = Get-Date })
+            }
+        }
+    }
+
+    It 'gives the lines of both streams as they arrive, and the exit code' {
+        $result = Invoke-Stream "[Console]::Out.WriteLine('one'); [Console]::Out.Flush(); Start-Sleep -Milliseconds 1200; [Console]::Error.WriteLine('two'); exit 5"
+        $result.ExitCode | Should -Be 5
+        $result.TimedOut | Should -BeFalse
+        ($script:seen | Where-Object { $_.Line -eq 'one' }).IsError | Should -BeFalse
+        ($script:seen | Where-Object { $_.Line -eq 'two' }).IsError | Should -BeTrue
+        (($script:seen | Where-Object { $_.Line -eq 'two' }).At - ($script:seen | Where-Object { $_.Line -eq 'one' }).At).TotalMilliseconds | Should -BeGreaterThan 700
+    }
+
+    It 'reads UTF-8, whatever the console uses' {
+        [void](Invoke-Stream '$b = [byte[]](0x63, 0xC3, 0xA9, 0x0A); $o = [Console]::OpenStandardOutput(); $o.Write($b, 0, 4); $o.Flush()')
+        $script:seen[0].Line | Should -BeExactly ('c' + [char]0xE9)
+    }
+
+    It 'does not stall on a lot of output, errors and input at once' {
+        $command = '$x = "x" * 1000; 1..300 | ForEach-Object { [Console]::Out.WriteLine($x); [Console]::Error.WriteLine($x) }; [Console]::Out.WriteLine(([Console]::In.ReadToEnd() -creplace "[^a]").Length)'
+        $result = Invoke-Stream $command @{ StandardInput = ('a' * 400000); TimeoutSeconds = 60 }
+        $result.ExitCode | Should -Be 0
+        $script:seen.Count | Should -Be 601
+        # Only the letters count: Windows PowerShell can put a byte order mark in front, which is one character or three.
+        [int]@($script:seen | Where-Object { $_.Line.Length -lt 10 })[0].Line | Should -Be 400000
+    }
+
+    It 'stops the program at the time limit' {
+        $result = Invoke-Stream '[Console]::Out.WriteLine($PID); [Console]::Out.Flush(); Start-Sleep 60' @{ TimeoutSeconds = 5 }
+        $result.TimedOut | Should -BeTrue
+        Start-Sleep -Milliseconds 300
+        Get-Process -Id ([int]$script:seen[0].Line) -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
+    }
+
+    It 'stops the program when a line cannot be handled' {
+        $script:child = 0
+        { Invoke-NativeStream -FilePath $PowerShellPath -ArgumentList @('-NoProfile', '-Command', '[Console]::Out.WriteLine($PID); [Console]::Out.Flush(); Start-Sleep 60') -OnLine { param($Line) $script:child = [int]$Line; throw 'broken' } } | Should -Throw 'broken'
+        Start-Sleep -Milliseconds 300
+        Get-Process -Id $script:child -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
+    }
+
+    It 'throws when the program does not exist' {
+        { Invoke-NativeStream -FilePath 'no-such-program-here' } | Should -Throw
+    }
+}

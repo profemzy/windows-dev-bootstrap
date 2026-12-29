@@ -5,6 +5,7 @@ import { itemState } from '../../core/audit';
 import type { CatalogItem } from '../../core/catalog';
 import { buildCommand } from '../../core/command';
 import { normalise, validateOptions } from '../../core/config';
+import { distroChoice } from '../../core/distro';
 import { neededBy } from '../../core/selection';
 
 export interface ReviewProps {
@@ -27,7 +28,7 @@ export function ReviewStep({ unattended, onUnattended }: ReviewProps) {
   const admin = pending.filter((i) => i.requiresAdmin);
   const added = selection.added.map((id) => catalog.item.get(id)!).filter((i) => !present.includes(i));
 
-  const problems = Object.values(validateOptions(config));
+  const problems = [...Object.values(validateOptions(config)), distroChoice(audit, config, selection).problem].filter((p) => p !== null);
   const running = run.phase === 'running';
 
   const exportSetup = () =>
