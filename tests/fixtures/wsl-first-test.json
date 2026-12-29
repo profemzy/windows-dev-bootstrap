@@ -4,6 +4,6 @@
   "distroName": "Ubuntu-24.04",
   "components": ["wsl-docker-cli"],
   "includeItems": ["git", "jq", "node"],
-  "excludeItems": ["wsl-config", "wsl-open", "docker-engine", "docker-compose", "docker-buildx", "lazydocker"],
+  "excludeItems": ["wsl-config", "wsl-open", "vscode-command", "docker-engine", "docker-compose", "docker-buildx", "lazydocker"],
   "devDrive": "none"
 }

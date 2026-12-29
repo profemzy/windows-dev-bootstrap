@@ -2600,6 +2600,18 @@
       "place": "wsl-mode"
     },
     {
+      "id": "vscode-command",
+      "component": "wsl-docker-cli",
+      "kind": "setting",
+      "name": "Open Linux folders in VS Code",
+      "description": "Lets you type \"code .\" in Linux to open a folder in VS Code on Windows, and adds the WSL extension there.",
+      "group": "WSL",
+      "default": true,
+      "requiresAdmin": false,
+      "homepage": "https://code.visualstudio.com/docs/remote/wsl",
+      "place": "wsl-mode"
+    },
+    {
       "id": "chrome-link",
       "component": "wsl-docker-cli",
       "kind": "setting",

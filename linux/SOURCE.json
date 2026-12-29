@@ -1,21 +1,22 @@
 {
   "schemaVersion": 1,
   "repository": "https://github.com/profemzy/ubuntu-dev-bootstrap",
-  "commit": "c1d6dbea963c9cb7c388a174f90beb115ba3d36a",
+  "commit": "7b951f80d4a0ce17a9774a19380c3a2a41fb32e9",
   "files": {
     "LICENSE": "f90aebc2e2963934be169c839c9ab4d96e43dbb40a14618aa03681df9a285409",
     "apply.sh": "efc24b55452e41ba4e0451d79d667b9e606a6f9cf74ac22dc83b15b34ca2aeb9",
+    "lib/assets/code": "59571b889010416f1670e8b613b084929724afe3a8d155b46b766ac47858e40d",
     "lib/assets/starship.toml": "19d421dbbd21f45fe095cf58dcc527bacb94f24a5f1008b83f28ae3cef778de3",
     "lib/assets/wsl-sync-chrome-devtools": "8d93051be92388acd4e668987cbd0a54a33df1ddd41de7f1765996647f9ee7c2",
     "lib/assets/xdg-open": "7f8fdd920625be4feef3c02aeff7caa755f13a595fb34fe9ae28a8b74a27e038",
     "lib/backup.sh": "49e56f1ef36bb88ad397542b600cb8ab5c1d9339445b35c3d0aadeef7979bae9",
     "lib/component.sh": "6046e5761a1365a7b7a40f9b8a0d8b7a0f6eec411cc3d3d32279df5a3e61de5f",
-    "lib/core.sh": "f815e94cdf1b2c97e90293d68a448e4df35d445a9e41660955ebb5c84d41e8a2",
-    "lib/custom.sh": "d32a13056adc046e466c317e055caabadd9e9e43776049d5cec603faca4b3285",
-    "lib/items.conf": "a26bfd0ff2fcca4838f6f4151d4c4f56700cf2aded61f634f9058b55231420fa",
+    "lib/core.sh": "b1661fff8d2f07990ad3fd5bc7d3d7147b2ce9d1ee5713b837fb1ff5d2c95854",
+    "lib/custom.sh": "452437437006613622a6e35476393ede6531ac9684a94afdd771c453a7051223",
+    "lib/items.conf": "eecc7e942a8958e3fc3053570375b663ce29a9326e1548323ff27804a8ad995e",
     "lib/keys/aws-cli.asc": "279541b6dd1c831a260ee0f9fb71d63bbcc14ebc4bf62c605336e86c11d4eefb",
     "lib/keys/aws-session-manager.asc": "a3f416fb990bc804b8f92ec3d1beaf43c635d86b20fcc69a94055a59112591b4",
     "lib/repos.conf": "70cc2e106f1cf6e85f23df4ff9fb9a47bbdfc9a15c0ba4df41026894349408a1",
-    "lib/user.sh": "ca17e88204d5bd62e555ae4ad138a6320998958fc4b8cb7de541886778d7dd85"
+    "lib/user.sh": "20dc0e8fd0919bfc09a6db2397e04a31685faa907edb222c48e9da847b2acdee"
   }
 }
