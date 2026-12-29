@@ -119,11 +119,25 @@ Kiro and Crush. An agent counts as installed if its command or settings folder e
 
 ## 10. Undo
 
-There is no automatic uninstall.
+### Remove the app
+
+Close WinDev Bootstrap, open **Settings > Apps > Installed apps**, find it and choose **Uninstall**.
+This removes the app only.
+The tools and settings that it installed stay.
+
+Reports, logs and copies of changed files stay in `%LOCALAPPDATA%\WinDevBootstrap`.
+Delete that folder when you no longer need the copies.
+
+If you used the command line only, delete the folder that you downloaded.
+
+### Remove what it installed
+
+There is no single button for this, because you may rely on some of it by now.
 
 - **Tools:** use **Settings > Apps**, or `winget uninstall --id <id>`.
 - **Changed files:** copies are in `%LOCALAPPDATA%\WinDevBootstrap\backups\`. Each folder's `manifest.json` says where
   every file came from.
 - **Shell setup:** remove the marked block from your PowerShell profile and `~/.bashrc`.
 - **Environment variables:** Start > "Edit environment variables for your account".
+- **Tools in Linux:** remove them in Ubuntu, with `sudo apt remove <package>` or `mise uninstall <tool>`.
 - **WSL:** `wsl --unregister <name>` deletes the distribution **and all files in it**.

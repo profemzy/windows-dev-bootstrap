@@ -356,6 +356,9 @@ Prefer WinGet, which verifies hashes. GitHub binaries must be checked against th
 a missing or mismatched checksum fails the item. Vendor install scripts are used only when no WinGet package exists
 or as a declared fallback, always over HTTPS, and the log says so.
 
+The app ships the licence texts of its libraries. `desktop/scripts/third-party-notices.mjs` collects them on every
+build and fails for a licence that is not on its list, or a library without a text.
+
 ## Adding a tool
 
 1. Find its exact WinGet id: `winget search <name>`, then `winget show --exact --id <id>`.

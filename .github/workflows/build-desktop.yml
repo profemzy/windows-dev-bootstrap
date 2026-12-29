@@ -261,6 +261,32 @@ jobs:
       - name: Build (stages the scripts and the frontend first)
         working-directory: desktop
         run: pnpm tauri build
+      # As a person would: install, look at the result, uninstall.
+      - name: Install and uninstall the app
+        shell: pwsh
+        run: |
+          $release = 'desktop/src-tauri/target/release'
+          $version = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version
+          $setup = (Get-Item "$release/bundle/nsis/*-setup.exe").FullName
+          $folder = Join-Path $env:ProgramFiles 'WinDev Bootstrap'
+
+          $run = Start-Process $setup '/S' -Wait -PassThru
+          if ($run.ExitCode -ne 0) { throw "The installer ended with code $($run.ExitCode)" }
+          foreach ($file in 'windev-bootstrap.exe', 'uninstall.exe', 'resources/THIRD-PARTY-NOTICES.txt', 'resources/bootstrap/Install-All.ps1') {
+            if (-not (Test-Path (Join-Path $folder $file))) { throw "$file was not installed" }
+          }
+          foreach ($file in $setup, (Join-Path $folder 'windev-bootstrap.exe')) {
+            $info = (Get-Item $file).VersionInfo
+            $info | Format-List ProductName, ProductVersion, FileDescription, CompanyName, LegalCopyright
+            if ($info.ProductName.Trim() -ne 'WinDev Bootstrap' -or $info.ProductVersion.Trim() -ne $version -or -not "$($info.LegalCopyright)".Trim()) {
+              throw "$file does not carry the name, version and copyright"
+            }
+          }
+
+          Start-Process (Join-Path $folder 'uninstall.exe') '/S' -Wait
+          # The uninstaller continues as a copy of itself.
+          for ($i = 0; $i -lt 60 -and (Test-Path $folder); $i++) { Start-Sleep -Seconds 1 }
+          if (Test-Path $folder) { Get-ChildItem $folder -Recurse | Select-Object -ExpandProperty FullName; throw 'Files are left after uninstalling' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: WinDev-Bootstrap-Windows-x64

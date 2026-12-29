@@ -134,6 +134,21 @@ The tool never writes to the last two, so put your own changes there.
 - Versions are the latest available, not pinned.
 - Never put passwords or tokens in a settings file. Sign in to each tool after installing it.
 
+## Privacy
+
+WinDev Bootstrap has no account, no telemetry and no advertising, and it sends nothing about you to its authors.
+It goes online to look up and download the tools you choose, from WinGet, GitHub, Ubuntu and the makers of the tools.
+These services see your IP address, as with any download.
+"Describe your work" runs on your PC.
+Its text leaves the PC only if you copy it into an AI chat yourself.
+The tools you install have their own privacy policies.
+
+## Uninstall
+
+Remove the app under **Settings > Apps > Installed apps**.
+The tools it installed stay.
+The [setup guide](WINDOWS_SETUP_GUIDE.md#10-undo) explains how to undo the rest.
+
 ## More
 
 - [Setup guide](WINDOWS_SETUP_GUIDE.md): Dev Drive, WSL, containers, sign-in, troubleshooting and undoing changes
@@ -141,5 +156,6 @@ The tool never writes to the last two, so put your own changes there.
 
 ## Licence
 
-[MIT](LICENSE). The tools it installs have their own licences, and some, such as Docker Desktop, need a paid
+[MIT](LICENSE). The licences of the libraries in the app are in `resources\THIRD-PARTY-NOTICES.txt` where it is
+installed. The tools it installs have their own licences, and some, such as Docker Desktop, need a paid
 subscription in larger companies.
