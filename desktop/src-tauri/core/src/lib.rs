@@ -1,4 +1,4 @@
-//! Everything in WinDev Bootstrap that does not need a window.
+//! Everything in WackOps that does not need a window.
 //!
 //! Kept apart from the Tauri crate so it builds and tests on any OS without system webview libraries.
 

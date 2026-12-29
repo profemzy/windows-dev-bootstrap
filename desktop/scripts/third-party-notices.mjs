@@ -132,8 +132,8 @@ export function render(libraries) {
   }
   const line = '='.repeat(80);
   return [
-    'WinDev Bootstrap contains the libraries below. Their licences follow the list.',
-    'The tools that WinDev Bootstrap installs are not part of it and have their own licences.',
+    'WackOps contains the libraries below. Their licences follow the list.',
+    'The tools that WackOps installs are not part of it and have their own licences.',
     '',
     ...sorted.map((item) => `- ${label(item)}: ${item.licence}${item.url ? `, ${item.url}` : ''}`),
     ...[...texts].flatMap(([text, users]) => ['', line, `Used by: ${[...users].join(', ')}`, line, '', text]),

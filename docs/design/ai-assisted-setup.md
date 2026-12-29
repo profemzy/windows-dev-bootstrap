@@ -134,7 +134,7 @@ Reached from the link above or from Settings.
 ```text
  Use an AI model for suggestions
  Any service with an OpenAI-compatible API works: a hosted one, your company's gateway, or a
- model on your own network. WinDev Bootstrap does not include one.
+ model on your own network. WackOps does not include one.
 
  Address   [ https://gateway.contoso.com/v1        ]   [ Look for one on this PC ]
  Key       [ ********************************      ]   Leave empty if it needs none

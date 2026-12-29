@@ -329,7 +329,7 @@ function Get-GitHubLatestRelease {
     <# .SYNOPSIS The latest release of a repository, from the GitHub API. #>
     param([Parameter(Mandatory = $true)][string]$Repo)
     Enable-ModernTls
-    $headers = @{ 'Accept' = 'application/vnd.github+json'; 'User-Agent' = 'windev-bootstrap' }
+    $headers = @{ 'Accept' = 'application/vnd.github+json'; 'User-Agent' = 'wackops' }
     # A token only lifts the limit of 60 requests an hour, which shared office addresses run into.
     if ($env:GITHUB_TOKEN) { $headers['Authorization'] = "Bearer $($env:GITHUB_TOKEN)" }
     try {

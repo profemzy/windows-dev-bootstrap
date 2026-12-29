@@ -75,7 +75,7 @@ function requirements(item: CatalogItem, sides: ToolsIn[]): string[] {
 export function loadCatalog(raw: unknown, toolsIn: ToolsIn = 'windows'): Catalog {
   const file = raw as Pick<Catalog, 'components' | 'items' | 'profiles'> | null;
   if (!Array.isArray(file?.components) || !Array.isArray(file.items) || !Array.isArray(file.profiles)) {
-    throw new Error('The tool catalog is damaged. Reinstall WinDev Bootstrap.');
+    throw new Error('The tool catalog is damaged. Reinstall WackOps.');
   }
   const components = [...file.components].sort((a, b) => a.order - b.order);
   const items = file.items.flatMap((item) => {

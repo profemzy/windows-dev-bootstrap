@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The app was called WinDev Bootstrap up to 2.0.x. The upgrade code in tauri.conf.json is still the one of that name,
+  so this package removes the old version first. Tauri leaves shortcuts in place during an upgrade and expects to
+  overwrite them, which does not happen under a new name. They would point to nothing.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <Property Id="OLDINSTALLDIR" Secure="yes">
+      <RegistrySearch Id="OldInstallDir" Root="HKLM" Key="Software\profemzy\WinDev Bootstrap" Name="InstallDir" Type="raw" />
+    </Property>
+    <!-- An upgrade makes a desktop shortcut only for people who have one, and it looks for the new name. -->
+    <Property Id="OLDDESKTOPSHORTCUT" Secure="yes">
+      <DirectorySearch Id="OldDesktopSearch" Path="[DesktopFolder]" Depth="0">
+        <FileSearch Id="OldDesktopFile" Name="WinDev Bootstrap.lnk" />
+      </DirectorySearch>
+    </Property>
+    <SetProperty Id="DESKTOPSHORTCUTEXISTS" Value="[OLDDESKTOPSHORTCUT]" After="AppSearch" Sequence="both">OLDDESKTOPSHORTCUT</SetProperty>
+    <DirectoryRef Id="PerMachineProgramMenuFolder">
+      <Directory Id="OldProgramsFolder" Name="WinDev Bootstrap" />
+    </DirectoryRef>
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="OldShortcuts" Guid="7c1f0c52-6d0e-4d0b-9a55-2f4be0c1d7a3" Win64="yes">
+        <Condition>OLDINSTALLDIR</Condition>
+        <RegistryValue Root="HKLM" Key="Software\profemzy\WackOps" Name="Old Shortcuts Removed" Type="integer" Value="1" KeyPath="yes" />
+        <RemoveFile Id="OldDesktopShortcut" Directory="PerMachineDesktopFolder" Name="WinDev Bootstrap.lnk" On="install" />
+        <RemoveFile Id="OldStartMenuShortcut" Directory="OldProgramsFolder" Name="WinDev Bootstrap.lnk" On="install" />
+        <RemoveFolder Id="OldStartMenuFolder" Directory="OldProgramsFolder" On="install" />
+        <RemoveFile Id="OldUninstallShortcut" Property="OLDINSTALLDIR" Name="Uninstall WinDev Bootstrap.lnk" On="install" />
+        <RemoveFolder Id="OldInstallFolder" Property="OLDINSTALLDIR" On="install" />
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+</Wix>

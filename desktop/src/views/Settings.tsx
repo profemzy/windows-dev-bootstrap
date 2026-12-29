@@ -83,7 +83,7 @@ export function Settings() {
         <section className="stack stack--tight">
           <h2>About</h2>
           <p className="muted selectable">
-            WinDev Bootstrap {startup.version}, {startup.isAdmin ? 'running as administrator' : 'running without administrator rights'}
+            WackOps {startup.version}, {startup.isAdmin ? 'running as administrator' : 'running without administrator rights'}
           </p>
         </section>
       </div>

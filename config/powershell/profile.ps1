@@ -1,4 +1,4 @@
-# WinDev Bootstrap: PowerShell profile. Works in PowerShell 7 and Windows PowerShell 5.1.
+# WackOps: PowerShell profile. Works in PowerShell 7 and Windows PowerShell 5.1.
 #
 # This file is replaced when the bootstrap updates it. Put your own settings in profile.local.ps1
 # in the same folder: it is loaded last, so it wins, and it is never created, changed or removed.

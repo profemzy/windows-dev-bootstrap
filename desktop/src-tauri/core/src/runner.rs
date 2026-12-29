@@ -89,7 +89,7 @@ fn run_lock(name: &str) -> crate::Result<MachineLock> {
     MachineLock::take(name)
         .map_err(|e| format!("Windows could not reserve this PC for the run. {e}"))?
         .ok_or_else(|| {
-            "Another WinDev Bootstrap window is already changing this PC, maybe under another account. Wait until it has finished."
+            "Another WackOps window is already changing this PC, maybe under another account. Wait until it has finished."
                 .into()
         })
 }

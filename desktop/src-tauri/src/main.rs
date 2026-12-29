@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    windev_bootstrap_lib::run()
+    wackops_lib::run()
 }

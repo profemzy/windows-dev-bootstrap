@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" role="img" aria-label="WackOps">
+  <!-- The same W, drawn for 16 px -->
+  <rect width="16" height="16" rx="3" fill="#0a5c63"/>
+  <path fill="#ffffff" d="M1.12 3.5L3.88 3.5L6.62 12.5L3.88 12.5ZM9.55 4.07L12.12 12.5L9.38 12.5L8.18 8.57Z"/>
+  <path fill="#8ae6df" d="M6.62 3.5L9.38 3.5L6.8 11.93L5.42 7.43ZM12.12 3.5L14.88 3.5L12.3 11.93L10.93 7.43Z"/>
+</svg>

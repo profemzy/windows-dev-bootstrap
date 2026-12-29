@@ -224,7 +224,7 @@ function Get-LinuxInstaller {
     #>
     param([Parameter(Mandatory = $true)][string]$Path)
     if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
-        throw "This copy of WinDev Bootstrap does not include the Linux installer (the folder 'linux'). Download a complete release, or set toolsIn to windows."
+        throw "This copy of WackOps does not include the Linux installer (the folder 'linux'). Download a complete release, or set toolsIn to windows."
     }
     $source = $null
     try { $source = ConvertFrom-Json -InputObject (Read-TextFile -Path (Join-Path $Path 'SOURCE.json')) } catch { Write-Verbose $_.Exception.Message }
