@@ -101,12 +101,12 @@ Describe 'Invoke-NativeStream' {
     }
 
     It 'does not stall on a lot of output, errors and input at once' {
-        $command = '$x = "x" * 1000; 1..300 | ForEach-Object { [Console]::Out.WriteLine($x); [Console]::Error.WriteLine($x) }; [Console]::Out.WriteLine([Console]::In.ReadToEnd().Length)'
+        $command = '$x = "x" * 1000; 1..300 | ForEach-Object { [Console]::Out.WriteLine($x); [Console]::Error.WriteLine($x) }; [Console]::Out.WriteLine(([Console]::In.ReadToEnd() -creplace "[^a]").Length)'
         $result = Invoke-Stream $command @{ StandardInput = ('a' * 400000); TimeoutSeconds = 60 }
         $result.ExitCode | Should -Be 0
         $script:seen.Count | Should -Be 601
-        # Windows PowerShell can put a byte order mark in front.
-        [int]@($script:seen | Where-Object { $_.Line.Length -lt 10 })[0].Line | Should -BeIn @(400000, 400001)
+        # Only the letters count: Windows PowerShell can put a byte order mark in front, which is one character or three.
+        [int]@($script:seen | Where-Object { $_.Line.Length -lt 10 })[0].Line | Should -Be 400000
     }
 
     It 'stops the program at the time limit' {

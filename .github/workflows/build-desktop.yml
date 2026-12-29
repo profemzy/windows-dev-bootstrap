@@ -129,14 +129,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Use the stub while there is no copy of the Linux installer
-        shell: pwsh
-        run: |
-          if (-not (Test-Path linux)) {
-            . ./tests/TestHelpers.ps1
-            New-StubInstaller -Path "$PWD/linux"
-            '::warning::There is no linux/ folder, so this run used the stub installer.'
-          }
       - name: Install into a new Ubuntu
         shell: pwsh
         run: |

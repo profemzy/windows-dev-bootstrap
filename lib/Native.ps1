@@ -118,8 +118,9 @@ function Invoke-NativeStream {
         the console's code page, and Windows PowerShell 5.1 turns errors into error records.
 
         Output is read as UTF-8. Both streams are read all the time, so neither can fill up and stall the program.
-        Standard input is closed after -StandardInput, which must be ASCII. When the pipeline is stopped or a
-        time limit is reached, the program is stopped too. Does not touch $LASTEXITCODE.
+        Standard input is closed after -StandardInput, which must be ASCII. Windows PowerShell 5.1 can put a byte
+        order mark in front of it, so the program must be able to ignore one. When the pipeline is stopped or a time
+        limit is reached, the program is stopped too. Does not touch $LASTEXITCODE.
     .PARAMETER OnLine
         Called with -Line and -IsError. It runs below this function, so it can see the variables of both. Give the
         ones it needs names of their own.
