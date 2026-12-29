@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "https://github.com/profemzy/ubuntu-dev-bootstrap",
-  "commit": "09fda39f4eb6bb87c2fd6cc18203e86ddf9870cf",
+  "commit": "c1d6dbea963c9cb7c388a174f90beb115ba3d36a",
   "files": {
     "LICENSE": "f90aebc2e2963934be169c839c9ab4d96e43dbb40a14618aa03681df9a285409",
     "apply.sh": "efc24b55452e41ba4e0451d79d667b9e606a6f9cf74ac22dc83b15b34ca2aeb9",
@@ -10,12 +10,12 @@
     "lib/assets/xdg-open": "7f8fdd920625be4feef3c02aeff7caa755f13a595fb34fe9ae28a8b74a27e038",
     "lib/backup.sh": "49e56f1ef36bb88ad397542b600cb8ab5c1d9339445b35c3d0aadeef7979bae9",
     "lib/component.sh": "6046e5761a1365a7b7a40f9b8a0d8b7a0f6eec411cc3d3d32279df5a3e61de5f",
-    "lib/core.sh": "b5fe03d280958335dd4a9130ab351dfc4634670eab6eb8e3fd243f4af74fc586",
-    "lib/custom.sh": "d081d04a92012f81749d6c4dbf5da793bb10cbf810eb4e1b4db54b1de34e02c9",
+    "lib/core.sh": "f815e94cdf1b2c97e90293d68a448e4df35d445a9e41660955ebb5c84d41e8a2",
+    "lib/custom.sh": "d32a13056adc046e466c317e055caabadd9e9e43776049d5cec603faca4b3285",
     "lib/items.conf": "a26bfd0ff2fcca4838f6f4151d4c4f56700cf2aded61f634f9058b55231420fa",
     "lib/keys/aws-cli.asc": "279541b6dd1c831a260ee0f9fb71d63bbcc14ebc4bf62c605336e86c11d4eefb",
     "lib/keys/aws-session-manager.asc": "a3f416fb990bc804b8f92ec3d1beaf43c635d86b20fcc69a94055a59112591b4",
     "lib/repos.conf": "70cc2e106f1cf6e85f23df4ff9fb9a47bbdfc9a15c0ba4df41026894349408a1",
-    "lib/user.sh": "f75f92888239ede56c7757a435596cf54e23a3dc549c0a54eca214ef1ce065ab"
+    "lib/user.sh": "ca17e88204d5bd62e555ae4ad138a6320998958fc4b8cb7de541886778d7dd85"
   }
 }
