@@ -64,7 +64,7 @@ export interface App {
 
   assistant: Assistant;
   setAssistant: (change: Partial<Assistant>) => void;
-  /** The user's own model. Null: none, which is the normal case. */
+  /** The user's own model. Null: none, which is the normal case, or it belongs to another account. */
   connection: Connection | null;
   setConnection: (connection: Connection | null) => void;
 
@@ -75,6 +75,8 @@ export interface App {
   restart: PendingRestart | null;
   /** Elevated with an account other than the one signed in to Windows. */
   otherUser: boolean;
+  /** Elevated, and the first check has not said yet with which account. */
+  accountUnknown: boolean;
 
   audit: Audit | null;
   auditing: boolean;
@@ -246,10 +248,22 @@ export function AppProvider({ backend, startup, source: firstSource, children }:
     };
   }, [backend, logs]);
 
+  // The model of an administrator's account must not get the text of the person who is signed in.
+  const otherUser = isOtherUser(audit, startup.previousUser);
+  const accountUnknown = startup.isAdmin && !otherUser && audit === null && auditError === null && catalogs !== null;
+  const ownAccount = !otherUser && !accountUnknown;
   useEffect(() => {
+    if (!ownAccount) return setConnection(null);
+    let current = true;
     // Without it the app works as before, and Settings shows that nothing is connected.
-    void backend.assistantStatus().then(setConnection, () => {});
-  }, [backend]);
+    void backend.assistantStatus().then(
+      (status) => current && setConnection(status),
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [backend, ownAccount]);
 
   const tellDropped = useCallback(
     (dropped: string[]) => {
@@ -320,13 +334,14 @@ export function AppProvider({ backend, startup, source: firstSource, children }:
     selection,
     assistant,
     setAssistant: (change) => setAssistantState((a) => ({ ...a, ...change })),
-    connection,
+    connection: ownAccount ? connection : null,
     setConnection,
     route,
     go,
     step,
     restart,
-    otherUser: isOtherUser(audit, startup.previousUser),
+    otherUser,
+    accountUnknown,
     audit: shownAudit,
     auditing,
     auditError,

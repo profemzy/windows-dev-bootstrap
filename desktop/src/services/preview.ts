@@ -13,7 +13,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * For trying out situations: `?fast` runs quickly, `?fresh` is an administrator on a new PC that needs a restart,
  * `?other-user` is elevated with another account, `?several` has more than one Ubuntu, `?no-vm` has virtualization
  * turned off, and `?restarted` pretends that Windows restarted. `?model` has a connected AI model, `?model=slow` a slow
- * one and `?model=fail` one that does not answer.
+ * one and `?model=fail` one that does not answer. `?two-local` runs two model servers on this PC.
  */
 const scenario = new URLSearchParams(location.search);
 const OTHER = scenario.has('other-user');
@@ -261,17 +261,20 @@ export const previewBackend: Backend = {
   assistantStatus: async () => connection,
   assistantFindLocal: async () => {
     await wait(300);
-    return scenario.has('fresh') ? [] : [{ name: 'Ollama', address: 'http://localhost:11434/v1', models: ['sample-large', 'sample-small'] }];
+    return scenario.has('fresh') ? [] : [
+      { name: 'Ollama', address: 'http://localhost:11434/v1', models: scenario.has('two-local') ? ['sample-large'] : ['sample-large', 'sample-small'] },
+      ...(scenario.has('two-local') ? [{ name: 'LM Studio', address: 'http://localhost:1234/v1', models: ['sample-studio'] }] : []),
+    ];
   },
   assistantModels: async () => {
     await wait(300);
     return ['sample-large', 'sample-model', 'sample-small'];
   },
-  assistantPrepare: async (address, key, name) => {
+  assistantPrepare: async (_, address, key, name) => {
     const { host } = new URL(address);
     candidate = { address, host, model: name, size: 'full', hasKey: key !== '' || (connection?.hasKey === true && connection.host === host) };
   },
-  assistantAsk: async ({ system, user }) => {
+  assistantAsk: async (_, { system, user }) => {
     const cancelled = new Promise<never>((_, reject) => (cancelAsk = () => reject(new Error('Cancelled.'))));
     await Promise.race([wait(model === 'slow' ? 60_000 : 700), cancelled]);
     if (model === 'fail') throw new Error('gateway.example.com cannot be reached.');

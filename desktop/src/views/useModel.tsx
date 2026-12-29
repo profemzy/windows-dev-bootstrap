@@ -5,7 +5,7 @@ import { Bar } from '../components/ui';
 import type { Ask } from '../core/assistant/model';
 
 /** The task returns what to do with its result, which does not happen when it was cancelled. */
-type Task = (ask: Ask) => Promise<() => void | Promise<void>>;
+type Task = (ask: Ask, request: number) => Promise<() => void | Promise<void>>;
 
 export interface Model {
   busy: boolean;
@@ -14,6 +14,10 @@ export interface Model {
   cancel: () => void;
   clear: () => void;
 }
+
+/** Rust keeps the highest number that was cancelled, also when the page is reloaded, so they follow the clock. */
+let lastRequest = 0;
+const nextRequest = () => (lastRequest = Math.max(lastRequest + 1, Date.now()));
 
 /** One request at a time to the user's model. Leaving the page cancels it. */
 export function useModel(testing = false): Model {
@@ -24,8 +28,8 @@ export function useModel(testing = false): Model {
   const pending = useRef(false);
 
   const stop = useCallback(() => {
-    current.current += 1;
-    if (pending.current) void backend.assistantCancel().catch(() => {});
+    if (pending.current) void backend.assistantCancel(current.current).catch(() => {});
+    current.current = nextRequest();
     pending.current = false;
   }, [backend]);
   useEffect(() => stop, [stop]);
@@ -40,11 +44,15 @@ export function useModel(testing = false): Model {
       const finish = await task((question) => {
         // The second request of a cancelled task must not start.
         if (id !== current.current) return Promise.reject(new Error('Cancelled.'));
-        return backend.assistantAsk(question, testing);
-      });
+        return backend.assistantAsk(id, question, testing);
+      }, id);
       if (id === current.current) await finish();
     } catch (e) {
-      if (id === current.current) setError(errorText(e));
+      if (id === current.current) {
+        setError(errorText(e));
+        // A connection that failed its test, and its key, must not stay in memory.
+        if (testing) void backend.assistantCancel(id).catch(() => {});
+      }
     } finally {
       if (id === current.current) {
         pending.current = false;

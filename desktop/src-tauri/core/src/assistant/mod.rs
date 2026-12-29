@@ -12,7 +12,7 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tokio::sync::Notify;
+use tokio::sync::watch;
 use url::Url;
 
 pub use address::{Checked, Place};
@@ -52,6 +52,8 @@ pub struct Status {
     pub has_key: bool,
 }
 
+const CANCELLED: &str = "Cancelled.";
+
 /// Servers that people run on their own PC, at their usual addresses.
 const LOCAL: [(&str, &str); 2] = [
     ("Ollama", "http://localhost:11434/v1"),
@@ -69,15 +71,19 @@ pub struct LocalServer {
 struct Candidate {
     connection: Connection,
     key: Option<String>,
+    /// The service gave an answer, so there is something to save.
+    answered: bool,
 }
 
+/// Every request of the page has a number, and later ones have higher numbers.
 #[derive(Default)]
 pub struct Assistant {
-    /// Being tested. It is saved only when the test passes.
+    /// Being tested. It is saved only when the test passes, and dropped when the test fails or is cancelled.
     candidate: Mutex<Option<Candidate>>,
     /// Origins that the user agreed to since the app started.
     agreed: Mutex<HashSet<String>>,
-    cancel: Notify,
+    /// Requests up to this number are cancelled, also those that have not started yet.
+    cancelled: watch::Sender<u64>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -114,13 +120,17 @@ pub fn host(url: &Url) -> String {
 }
 
 impl Assistant {
-    /// Checks an address that was typed. The second value says whether the user has to agree to it first.
-    pub async fn check(&self, file: &Path, typed: &str) -> Result<(Checked, bool)> {
+    /// Checks what was typed. The second value says whether the user has to agree to the address first.
+    ///
+    /// The key is part of this, so that nobody is asked to agree to something that is refused afterwards.
+    pub async fn check(&self, file: &Path, typed: &str, key: &str) -> Result<(Checked, bool)> {
         let checked = address::check(address::parse(typed)?).await?;
+        Self::key_for(file, &checked, key)?;
         let origin = origin(&checked.url);
         let known = lock(&self.agreed).contains(&origin)
             || read(file).is_some_and(|(_, url)| self::origin(&url) == origin);
-        Ok((checked, !known))
+        let new = !known && checked.place != Place::ThisPc;
+        Ok((checked, new))
     }
 
     pub fn agree(&self, checked: &Checked) {
@@ -144,41 +154,63 @@ impl Assistant {
     }
 
     /// The names that the service offers. Call it only for an address the user agreed to.
-    pub async fn models(&self, file: &Path, checked: &Checked, typed: &str) -> Result<Vec<String>> {
+    pub async fn models(
+        &self,
+        request: u64,
+        file: &Path,
+        checked: &Checked,
+        typed: &str,
+    ) -> Result<Vec<String>> {
         let key = Self::key_for(file, checked, typed)?;
-        self.or_cancelled(client::models(checked, key.as_deref()))
+        self.or_cancelled(request, client::models(checked, key.as_deref()))
             .await
     }
 
     /// Looks for servers on this PC. Nothing leaves it.
-    pub async fn find_local() -> Vec<LocalServer> {
-        let mut found = Vec::new();
-        for (name, address) in LOCAL {
-            let Ok(url) = address::parse(address) else {
-                continue;
-            };
-            let Ok(checked) = address::check(url).await else {
-                continue;
-            };
-            if let Ok(models) = client::models(&checked, None).await {
-                found.push(LocalServer {
-                    name,
-                    address,
-                    models,
-                });
-            }
-        }
-        found
+    pub async fn find_local(&self, request: u64) -> Result<Vec<LocalServer>> {
+        let look = |(name, address): (&'static str, &'static str)| async move {
+            let checked = address::check(address::parse(address).ok()?).await.ok()?;
+            let models = client::models(&checked, None).await.ok()?;
+            Some(LocalServer {
+                name,
+                address,
+                models,
+            })
+        };
+        self.or_cancelled(request, async {
+            let (first, second) = tokio::join!(look(LOCAL[0]), look(LOCAL[1]));
+            Ok([first, second].into_iter().flatten().collect())
+        })
+        .await
     }
 
-    /// Holds a connection for the test. Call it only for an address the user agreed to.
-    pub fn prepare(&self, file: &Path, checked: &Checked, typed: &str, model: &str) -> Result<()> {
+    pub fn check_model(model: &str) -> Result<&str> {
         let model = model.trim();
         if model.is_empty() || model.len() > 200 || model.chars().any(char::is_control) {
             return Err("Enter the name of a model.".into());
         }
-        *lock(&self.candidate) = Some(Candidate {
-            key: Self::key_for(file, checked, typed)?,
+        Ok(model)
+    }
+
+    /// Holds a connection for the test. Call it only for an address the user agreed to.
+    pub fn prepare(
+        &self,
+        request: u64,
+        file: &Path,
+        checked: &Checked,
+        typed: &str,
+        model: &str,
+    ) -> Result<()> {
+        let model = Self::check_model(model)?;
+        let key = Self::key_for(file, checked, typed)?;
+        let mut candidate = lock(&self.candidate);
+        // With the lock held: `cancel` drops the candidate after it has set the number.
+        if *self.cancelled.borrow() >= request {
+            return Err(CANCELLED.into());
+        }
+        *candidate = Some(Candidate {
+            key,
+            answered: false,
             connection: Connection {
                 address: checked.url.to_string(),
                 model: model.into(),
@@ -190,15 +222,24 @@ impl Assistant {
     }
 
     /// Asks the saved connection, or the one that is being tested.
-    pub async fn ask(&self, file: &Path, question: &Question, testing: bool) -> Result<Reply> {
+    pub async fn ask(
+        &self,
+        request: u64,
+        file: &Path,
+        question: &Question,
+        testing: bool,
+    ) -> Result<Reply> {
         let gone = "There is no connection to a model. Add one in Settings.";
-        let Candidate { connection, key } = if testing {
+        let Candidate {
+            connection, key, ..
+        } = if testing {
             lock(&self.candidate).clone().ok_or(gone)?
         } else {
             let (connection, url) = read(file).ok_or(gone)?;
             Candidate {
                 key: key::load(&origin(&url))?,
                 connection,
+                answered: true,
             }
         };
         let work = async {
@@ -211,10 +252,11 @@ impl Assistant {
             }
             client::ask(&checked, &connection, key.as_deref(), question).await
         };
-        let (reply, format) = self.or_cancelled(work).await?;
+        let (reply, format) = self.or_cancelled(request, work).await?;
         if testing {
             if let Some(candidate) = lock(&self.candidate).as_mut() {
                 candidate.connection.format = format;
+                candidate.answered = true;
             }
         }
         Ok(reply)
@@ -225,8 +267,10 @@ impl Assistant {
         let Candidate {
             mut connection,
             key,
+            ..
         } = lock(&self.candidate)
             .take()
+            .filter(|c| c.answered)
             .ok_or("Test the connection first.")?;
         connection.size = size;
         let new = origin(&address::parse(&connection.address)?);
@@ -259,18 +303,23 @@ impl Assistant {
         }
     }
 
-    /// Stops the current request, which closes its connection.
-    pub fn cancel(&self) {
-        self.cancel.notify_waiters();
+    /// Stops this request and those before it, and forgets the connection that was being tested.
+    pub fn cancel(&self, request: u64) {
+        self.cancelled
+            .send_modify(|last| *last = request.max(*last));
+        *lock(&self.candidate) = None;
     }
 
     async fn or_cancelled<T>(
         &self,
+        request: u64,
         work: impl std::future::Future<Output = Result<T>>,
     ) -> Result<T> {
+        let mut cancelled = self.cancelled.subscribe();
         tokio::select! {
+            biased;
+            _ = cancelled.wait_for(|last| *last >= request) => Err(CANCELLED.into()),
             result = work => result,
-            () = self.cancel.notified() => Err("Cancelled.".into()),
         }
     }
 }

@@ -22,6 +22,7 @@ import { isCustomised, resolveSelection } from '../../core/selection';
 import { ModelState, useModel } from '../useModel';
 import { ChatAssistant } from './ChatAssistant';
 import { DESCRIPTION_ID } from './Describe';
+import { SentPreview } from './SentPreview';
 
 /** Our own questions. An answer from a model only says which topic is open. */
 const QUESTIONS: Record<Topic, { ask: string; more?: string; options: (item: CatalogItem) => boolean }> = {
@@ -274,6 +275,7 @@ export function Proposal({ steps, open }: { steps: ReactNode; open: NonNullable<
                 </div>
               </form>
               {connection && <p className="small muted">Update sends your description, your current choices and this change to {connection.host}.</p>}
+              {connection && request.trim() !== '' && <SentPreview text={assistant.description} change={change} />}
               <ModelState model={model} onWords={updateByWords} />
               <p role="status" className={noMatch ? undefined : 'visually-hidden'}>
                 {noMatch && 'No tool in the list matches these words.'}

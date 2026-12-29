@@ -97,11 +97,10 @@ fn question() -> Question {
 
 async fn prepared(name: &str, server: &Server, key: &str) -> (Assistant, PathBuf) {
     let (assistant, file) = (Assistant::default(), file(name));
-    let (checked, new) = assistant.check(&file, &server.address).await.unwrap();
-    assert!(new, "a new address needs the user's agreement");
-    assistant.agree(&checked);
+    let (checked, new) = assistant.check(&file, &server.address, "").await.unwrap();
+    assert!(!new, "this PC needs no agreement");
     assistant
-        .prepare(&file, &checked, key, "some-model")
+        .prepare(1, &file, &checked, key, "some-model")
         .unwrap();
     (assistant, file)
 }
@@ -110,9 +109,9 @@ async fn prepared(name: &str, server: &Server, key: &str) -> (Assistant, PathBuf
 async fn connects_asks_saves_and_forgets() {
     let server = serve(vec![good("{}")]);
     let (assistant, file) = prepared("whole", &server, "sk-secret").await;
-    let reply = assistant.ask(&file, &question(), true).await.unwrap();
+    let reply = assistant.ask(1, &file, &question(), true).await.unwrap();
     assert_eq!((reply.text.as_str(), reply.prompt_tokens), ("{}", Some(42)));
-    assert!(assistant.ask(&file, &question(), false).await.is_err());
+    assert!(assistant.ask(1, &file, &question(), false).await.is_err());
 
     let status = assistant.save(&file, Size::Short).unwrap();
     assert!(status.has_key);
@@ -122,8 +121,7 @@ async fn connects_asks_saves_and_forgets() {
 
     // A new start of the app.
     let assistant = Assistant::default();
-    assert!(!assistant.check(&file, &server.address).await.unwrap().1);
-    assistant.ask(&file, &question(), false).await.unwrap();
+    assistant.ask(1, &file, &question(), false).await.unwrap();
     {
         let seen = server.seen.lock().unwrap();
         assert_eq!(seen.len(), 2);
@@ -138,7 +136,6 @@ async fn connects_asks_saves_and_forgets() {
 
     assistant.forget(&file).unwrap();
     assert_eq!(wackops_core::assistant::status(&file), None);
-    assert!(assistant.check(&file, &server.address).await.unwrap().1);
 }
 
 #[tokio::test]
@@ -146,26 +143,34 @@ async fn a_saved_key_goes_only_to_its_own_address() {
     let first = serve(vec![good("{}")]);
     let second = serve(vec![good("{}")]);
     let (assistant, file) = prepared("origin", &first, "sk-first").await;
+    assistant.ask(1, &file, &question(), true).await.unwrap();
     assistant.save(&file, Size::Full).unwrap();
 
     // An empty key field keeps the key for the same address.
-    let (same, _) = assistant.check(&file, &first.address).await.unwrap();
-    assistant.prepare(&file, &same, "", "other-model").unwrap();
-    assistant.ask(&file, &question(), true).await.unwrap();
-    let (other, new) = assistant.check(&file, &second.address).await.unwrap();
-    assert!(new);
-    assistant.prepare(&file, &other, "", "some-model").unwrap();
-    assistant.ask(&file, &question(), true).await.unwrap();
+    let (same, _) = assistant.check(&file, &first.address, "").await.unwrap();
+    assistant
+        .prepare(1, &file, &same, "", "other-model")
+        .unwrap();
+    assistant.ask(1, &file, &question(), true).await.unwrap();
+    let (other, new) = assistant.check(&file, &second.address, "").await.unwrap();
+    assert!(!new);
+    assistant
+        .prepare(1, &file, &other, "", "some-model")
+        .unwrap();
+    assistant.ask(1, &file, &question(), true).await.unwrap();
     assert!(!assistant.save(&file, Size::Full).unwrap().has_key);
 
-    let key = |s: &Server| s.seen.lock().unwrap()[0].authorization.clone();
-    assert_eq!(key(&first).as_deref(), Some("Bearer sk-first"));
-    assert_eq!(key(&second), None);
+    let key = |s: &Server, i: usize| s.seen.lock().unwrap()[i].authorization.clone();
+    assert_eq!(key(&first, 0).as_deref(), Some("Bearer sk-first"));
+    assert_eq!(key(&first, 1).as_deref(), Some("Bearer sk-first"));
+    assert_eq!(key(&second, 0), None);
     // The key of the address that is no longer used is gone.
-    let (back, _) = assistant.check(&file, &first.address).await.unwrap();
-    assistant.prepare(&file, &back, "", "some-model").unwrap();
-    assistant.ask(&file, &question(), true).await.unwrap();
-    assert_eq!(first.seen.lock().unwrap()[1].authorization, None);
+    let (back, _) = assistant.check(&file, &first.address, "").await.unwrap();
+    assistant
+        .prepare(1, &file, &back, "", "some-model")
+        .unwrap();
+    assistant.ask(1, &file, &question(), true).await.unwrap();
+    assert_eq!(key(&first, 2), None);
     assistant.forget(&file).unwrap();
 }
 
@@ -180,9 +185,9 @@ async fn falls_back_when_the_service_has_no_schemas_and_remembers_it() {
     };
     let server = serve(vec![no(), no(), good("{}")]);
     let (assistant, file) = prepared("format", &server, "").await;
-    assistant.ask(&file, &question(), true).await.unwrap();
+    assistant.ask(1, &file, &question(), true).await.unwrap();
     assistant.save(&file, Size::Full).unwrap();
-    assistant.ask(&file, &question(), false).await.unwrap();
+    assistant.ask(1, &file, &question(), false).await.unwrap();
     let seen = server.seen.lock().unwrap();
     let types: Vec<_> = seen
         .iter()
@@ -247,7 +252,10 @@ async fn says_what_went_wrong() {
     for (name, answer, expected) in cases {
         let server = serve(vec![answer]);
         let (assistant, file) = prepared(name, &server, "sk-secret").await;
-        let message = assistant.ask(&file, &question(), true).await.unwrap_err();
+        let message = assistant
+            .ask(1, &file, &question(), true)
+            .await
+            .unwrap_err();
         assert!(message.contains(expected), "{name}: {message}");
         assert!(!message.contains("sk-secret"), "{name}: {message}");
         assert_eq!(server.seen.lock().unwrap().len(), 1, "{name}");
@@ -258,7 +266,7 @@ async fn says_what_went_wrong() {
 async fn waits_once_when_the_service_asks_for_it() {
     let server = serve(vec![(429, "retry-after: 1\r\n", "{}".into()), good("{}")]);
     let (assistant, file) = prepared("retry", &server, "").await;
-    assistant.ask(&file, &question(), true).await.unwrap();
+    assistant.ask(1, &file, &question(), true).await.unwrap();
     assert_eq!(server.seen.lock().unwrap().len(), 2);
 }
 
@@ -268,9 +276,9 @@ async fn can_be_cancelled() {
     let (assistant, file) = prepared("cancel", &server, "").await;
     let started = Instant::now();
     let q = question();
-    let (result, ()) = tokio::join!(assistant.ask(&file, &q, true), async {
+    let (result, ()) = tokio::join!(assistant.ask(1, &file, &q, true), async {
         tokio::time::sleep(Duration::from_millis(200)).await;
-        assistant.cancel();
+        assistant.cancel(1);
     });
     assert_eq!(result.unwrap_err(), "Cancelled.");
     assert!(started.elapsed() < Duration::from_secs(5));
@@ -285,10 +293,10 @@ async fn an_address_where_nothing_listens_is_named() {
         .port();
     let (assistant, file) = (Assistant::default(), file("nobody"));
     let (checked, _) = assistant
-        .check(&file, &format!("http://127.0.0.1:{port}"))
+        .check(&file, &format!("http://127.0.0.1:{port}"), "")
         .await
         .unwrap();
-    let message = assistant.models(&file, &checked, "").await.unwrap_err();
+    let message = assistant.models(1, &file, &checked, "").await.unwrap_err();
     assert_eq!(message, format!("127.0.0.1:{port} cannot be reached."));
 }
 
@@ -296,14 +304,14 @@ async fn an_address_where_nothing_listens_is_named() {
 async fn a_key_does_not_go_over_http_on_a_network() {
     let (assistant, file) = (Assistant::default(), file("network"));
     let (checked, _) = assistant
-        .check(&file, "http://192.168.1.20:4000")
+        .check(&file, "http://192.168.1.20:4000", "")
         .await
         .unwrap();
     assert!(assistant
-        .prepare(&file, &checked, "sk-secret", "m")
+        .prepare(1, &file, &checked, "sk-secret", "m")
         .unwrap_err()
         .contains("not sent over http"));
-    assistant.prepare(&file, &checked, "", "m").unwrap();
+    assistant.prepare(1, &file, &checked, "", "m").unwrap();
 }
 
 #[tokio::test]
@@ -311,13 +319,92 @@ async fn lists_the_models() {
     let list = json!({ "data": [{ "id": "b" }, { "id": "a" }, { "id": "a" }, { "id": "" }, {}] });
     let server = serve(vec![(200, "", list.to_string())]);
     let (assistant, file) = (Assistant::default(), file("models"));
-    let (checked, _) = assistant.check(&file, &server.address).await.unwrap();
+    let (checked, _) = assistant.check(&file, &server.address, "").await.unwrap();
     assert_eq!(
-        assistant.models(&file, &checked, "").await.unwrap(),
+        assistant.models(1, &file, &checked, "").await.unwrap(),
         ["a", "b"]
     );
     assert_eq!(
         server.seen.lock().unwrap()[0].line.trim(),
         "GET /v1/models HTTP/1.1"
     );
+}
+
+#[tokio::test]
+async fn a_refused_key_never_leads_to_an_agreement() {
+    let (assistant, file) = (Assistant::default(), file("refused"));
+    let address = "http://192.168.1.20:4000";
+    // Refused by the check, which comes before the dialog and the agreement.
+    let refused = assistant.check(&file, address, "sk-secret").await;
+    assert!(refused.err().unwrap().contains("not sent over http"));
+    assert!(assistant
+        .check(&file, "https://x.example", "two words")
+        .await
+        .is_err());
+    let (checked, new) = assistant.check(&file, address, "").await.unwrap();
+    assert!(new, "the refused try must not count as an agreement");
+    assistant.agree(&checked);
+    assert!(!assistant.check(&file, address, "").await.unwrap().1);
+}
+
+#[tokio::test]
+async fn an_early_cancel_counts_and_drops_the_connection() {
+    let server = serve(vec![good("{}")]);
+    let (assistant, file) = prepared("early", &server, "sk-secret").await;
+    assistant.cancel(5);
+    // The candidate and its key are gone, and the numbers up to 5 stay cancelled.
+    assert!(assistant.save(&file, Size::Full).is_err());
+    let (checked, _) = assistant.check(&file, &server.address, "").await.unwrap();
+    assert_eq!(
+        assistant.prepare(5, &file, &checked, "", "m").unwrap_err(),
+        "Cancelled."
+    );
+    assistant.prepare(6, &file, &checked, "", "m").unwrap();
+    assert_eq!(
+        assistant
+            .ask(5, &file, &question(), true)
+            .await
+            .unwrap_err(),
+        "Cancelled."
+    );
+    assert!(server.seen.lock().unwrap().is_empty());
+    assistant.ask(6, &file, &question(), true).await.unwrap();
+}
+
+#[tokio::test]
+async fn saves_only_what_has_answered() {
+    let server = serve(vec![(500, "", "{}".into())]);
+    let (assistant, file) = prepared("untested", &server, "").await;
+    assert!(assistant.ask(1, &file, &question(), true).await.is_err());
+    assert_eq!(
+        assistant.save(&file, Size::Full).unwrap_err(),
+        "Test the connection first."
+    );
+    assert!(!file.exists());
+}
+
+#[tokio::test]
+async fn does_not_repeat_errors_that_another_format_cannot_fix() {
+    for (name, code, message) in [
+        (
+            "context",
+            "context_length_exceeded",
+            "This model's maximum context length is 4096 tokens.",
+        ),
+        ("model", "model_not_found", "The model `x` does not exist."),
+    ] {
+        let body = json!({ "error": { "code": code, "message": message } }).to_string();
+        let server = serve(vec![(400, "", body)]);
+        let (assistant, file) = prepared(name, &server, "").await;
+        assistant
+            .ask(1, &file, &question(), true)
+            .await
+            .unwrap_err();
+        assert_eq!(server.seen.lock().unwrap().len(), 1, "{name}");
+    }
+    let body = json!({ "error": "response_format is not supported by this model" }).to_string();
+    let server = serve(vec![(400, "", body), good("{}")]);
+    let (assistant, file) = prepared("unsupported", &server, "").await;
+    assistant.ask(1, &file, &question(), true).await.unwrap();
+    assert_eq!(server.seen.lock().unwrap().len(), 2);
 }

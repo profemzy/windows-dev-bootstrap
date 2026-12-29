@@ -119,16 +119,17 @@ export interface Backend {
   agents(): Promise<AgentsOverview>;
   saveAgentsFile(content: string, expected: string): Promise<AgentsOverview>;
 
-  /** Null when no model is connected. */
+  /** Null when no model is connected. Each request has a higher number than the one before. */
   assistantStatus(): Promise<Connection | null>;
   /** Looks for model servers on this PC. */
-  assistantFindLocal(): Promise<LocalServer[]>;
+  assistantFindLocal(request: number): Promise<LocalServer[]>;
   /** For a new address, the user first agrees in a native dialog. An empty key means the saved one, if it is for this address. */
-  assistantModels(address: string, key: string): Promise<string[]>;
+  assistantModels(request: number, address: string, key: string): Promise<string[]>;
   /** Holds a connection for the test. */
-  assistantPrepare(address: string, key: string, model: string): Promise<void>;
-  assistantAsk(question: Question, testing: boolean): Promise<Reply>;
-  assistantCancel(): Promise<void>;
+  assistantPrepare(request: number, address: string, key: string, model: string): Promise<void>;
+  assistantAsk(request: number, question: Question, testing: boolean): Promise<Reply>;
+  /** Stops this request and those before it, and drops a connection that was being tested. */
+  assistantCancel(request: number): Promise<void>;
   /** Saves the connection that was tested. */
   assistantSave(size: PromptSize): Promise<Connection>;
   assistantForget(): Promise<void>;

@@ -2,7 +2,7 @@
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
-use url::Url;
+use url::{Host, Url};
 
 use crate::Result;
 
@@ -10,9 +10,9 @@ use crate::Result;
 pub enum Place {
     /// Anywhere, over https.
     Secure,
-    /// http on this PC.
+    /// http on this PC, by a name that cannot mean another one.
     ThisPc,
-    /// http on a private network. Others there could read it.
+    /// Any other http. Others on the network could read it.
     Network,
 }
 
@@ -69,6 +69,16 @@ fn is_private(ip: Ipv4Addr) -> bool {
     ip.is_private() || (a == 100 && (64..128).contains(&b))
 }
 
+/// `localhost`, or a loopback address as a number. Any other name could mean this PC today and another one tomorrow.
+fn names_this_pc(url: &Url) -> bool {
+    match url.host() {
+        Some(Host::Domain(name)) => name == "localhost",
+        Some(Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(Host::Ipv6(ip)) => ip.is_loopback(),
+        None => false,
+    }
+}
+
 pub async fn check(url: Url) -> Result<Checked> {
     if url.scheme() == "https" {
         return Ok(Checked {
@@ -84,17 +94,24 @@ pub async fn check(url: Url) -> Result<Checked> {
         .ok()
         .filter(|found| !found.is_empty())
         .ok_or_else(|| format!("{} cannot be found. Check the address.", super::host(&url)))?;
-    let places: Option<Vec<Place>> = pinned.iter().map(|a| place_of(a.ip())).collect();
-    let place = match places {
-        None => {
-            return Err(
-                "http is only allowed on this PC or your own network. Use an https address.".into(),
-            )
-        }
-        Some(p) if p.iter().all(|p| *p == Place::ThisPc) => Place::ThisPc,
-        Some(_) => Place::Network,
-    };
+    let place = decide(&url, &pinned)
+        .ok_or("http is only allowed on this PC or your own network. Use an https address.")?;
     Ok(Checked { url, place, pinned })
+}
+
+fn decide(url: &Url, found: &[SocketAddr]) -> Option<Place> {
+    let places: Vec<Place> = found
+        .iter()
+        .map(|a| place_of(a.ip()))
+        .collect::<Option<_>>()?;
+    if !names_this_pc(url) {
+        return Some(Place::Network);
+    }
+    // "localhost" that leads elsewhere is a mistake or a trick.
+    places
+        .iter()
+        .all(|p| *p == Place::ThisPc)
+        .then_some(Place::ThisPc)
 }
 
 #[cfg(test)]
@@ -159,6 +176,35 @@ mod tests {
         ] {
             assert_eq!(place(ip), None, "{ip}");
         }
+    }
+
+    #[test]
+    fn only_names_of_this_pc_count_as_this_pc() {
+        let decide = |typed: &str, ip: &str| {
+            super::decide(
+                &parse(typed).unwrap(),
+                &[SocketAddr::new(ip.parse().unwrap(), 80)],
+            )
+        };
+        for (typed, ip) in [
+            ("http://localhost:11434", "127.0.0.1"),
+            ("http://LOCALHOST:11434", "::1"),
+            ("http://127.0.0.1", "127.0.0.1"),
+            ("http://[::1]", "::1"),
+        ] {
+            assert_eq!(decide(typed, ip), Some(Place::ThisPc), "{typed}");
+        }
+        // A name that leads here now can lead to another PC later.
+        assert_eq!(
+            decide("http://models.example", "127.0.0.1"),
+            Some(Place::Network)
+        );
+        assert_eq!(
+            decide("http://localhost.example", "127.0.0.1"),
+            Some(Place::Network)
+        );
+        assert_eq!(decide("http://models.example", "8.8.8.8"), None);
+        assert_eq!(decide("http://localhost", "192.168.1.5"), None);
     }
 
     #[tokio::test]

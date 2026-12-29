@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { small, real } from '../test-catalog';
-import { suggestWithModel, testModel, type Ask, type Question } from './model';
+import { probeCatalog, suggestWithModel, testModel, type Ask, type Question } from './model';
 import { answerSchema, buildMessages } from './prompt';
 import { matchWords } from './words';
 
@@ -82,26 +82,47 @@ describe('the short list', () => {
 });
 
 describe('testModel', () => {
-  /** Finds the made-up tools, but reads only the last part of a long request. */
-  const reader = (limit: number): Ask => async ({ system }) => {
-    const seen = system.slice(-limit);
+  const last = (length: number) => (text: string) => text.slice(-length);
+  /** Finds the made-up tools in the part of the request that it reads. */
+  const reader = (part: (text: string) => string): Ask => async ({ system }) => {
+    const seen = part(system);
     const items = [...seen.matchAll(/^(check-\d) .*"(\w+)"/gm)].map(([, id, quote]) => ({ id, want: true, quote, reason: '' }));
     for (const [id, quote] of seen.matchAll(/check-([a-z]+)/g)) items.push({ id, want: true, quote, reason: '' });
     return { text: answer(items), promptTokens: null };
   };
 
   it('uses the full list when the model reads all of it', async () => {
-    expect(await testModel(reader(1e6), real)).toBe('full');
-    expect(await testModel(reader(1e6), small)).toBe('full');
+    expect(await testModel(reader(last(1e6)), real)).toBe('full');
+    expect(await testModel(reader(last(1e6)), small)).toBe('full');
   });
 
   it('uses the short list when the start of the full one is lost', async () => {
     const short = buildMessages('', real, { size: 'short' }).system.length;
-    expect(await testModel(reader(short + 200), real)).toBe('short');
+    expect(await testModel(reader(last(short + 200)), real)).toBe('short');
   });
 
   it('says so when even that is too much', async () => {
-    await expect(testModel(reader(300), real)).rejects.toThrow('did not find the right tools');
+    await expect(testModel(reader(last(300)), real)).rejects.toThrow('did not find the right tools');
+  });
+
+  it.each([real, small])('puts the made-up tools at the start, in the middle and at the end of both lists', (catalog) => {
+    for (const size of ['full', 'short'] as const) {
+      const probe = probeCatalog(catalog, size);
+      const lines = buildMessages('', probe.catalog, { size }).system.split('Tools and settings\n')[1]!.split('\n');
+      const at = probe.ids.map((id) => lines.findIndex((l) => l.split(/[ ,|:]+/).includes(id)));
+      expect(at[0]).toBe(0);
+      expect(at[1]).toBeGreaterThan(0);
+      expect(at[1]).toBeLessThan(lines.length - 1);
+      expect(at[2]).toBe(lines.length - 1);
+    }
+  });
+
+  it('notices when the end or the middle of the short list is lost', async () => {
+    const short = buildMessages('', probeCatalog(real, 'short').catalog, { size: 'short' }).system;
+    const lines = short.split('\n').length;
+    await expect(testModel(reader((t) => t.slice(0, short.length - 200)), real)).rejects.toThrow('did not find the right tools');
+    const withoutMiddle = (t: string) => t.split('\n').filter((_, i) => i < lines - 9 || i > lines - 3).join('\n');
+    await expect(testModel(reader((t) => (t.includes(' | Check') ? '' : withoutMiddle(t))), real)).rejects.toThrow('did not find the right tools');
   });
 
   it('tries the short list after an error about the length, and stops at others', async () => {

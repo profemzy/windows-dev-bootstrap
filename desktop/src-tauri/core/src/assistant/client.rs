@@ -211,10 +211,29 @@ async fn send(
         }
         return Err(Failure {
             message: refused(status, &body, key),
-            // Services report an unknown response_format in many ways.
-            format: matches!(status.as_u16(), 400 | 422),
+            format: matches!(status.as_u16(), 400 | 422) && !is_about_something_else(&body),
         });
     }
+}
+
+/// Services report an unknown response_format in many ways, so any 400 may be about it, except for the two errors
+/// that are common and clear.
+fn is_about_something_else(body: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(body).to_lowercase();
+    if text.contains("response_format") || text.contains("schema") {
+        return false;
+    }
+    [
+        "context_length",
+        "context length",
+        "context window",
+        "context size",
+        "model_not_found",
+        "invalid model",
+    ]
+    .iter()
+    .any(|known| text.contains(known))
+        || (text.contains("model") && (text.contains("not found") || text.contains("not exist")))
 }
 
 async fn read(checked: &Checked, mut response: Response) -> Result<Vec<u8>> {

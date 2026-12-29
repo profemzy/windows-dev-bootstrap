@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { useApp, useCatalog } from '../../app-state';
 import { Bar } from '../../components/ui';
 import { suggestWithModel } from '../../core/assistant/model';
-import { buildPrompt } from '../../core/assistant/prompt';
 import { MAX_DESCRIPTION, matchWords, mentionsRole } from '../../core/assistant/words';
 import { ModelState, useModel } from '../useModel';
 import { ChatAssistant } from './ChatAssistant';
+import { SentPreview } from './SentPreview';
 
 /** Where the focus returns to when the suggestions are closed. */
 export const DESCRIPTION_ID = 'describe-your-work';
@@ -82,12 +82,7 @@ export function Describe() {
           </>
         )}
       </div>
-      {connection && !empty && (
-        <details>
-          <summary className="small">See what is sent</summary>
-          <textarea className="input input--mono" style={{ marginTop: 8 }} rows={8} readOnly aria-label="What is sent" value={buildPrompt(description, catalog, { size: connection.size })} />
-        </details>
-      )}
+      {connection && !empty && <SentPreview text={description} />}
       <ModelState model={model} onWords={byWords} />
       <div role="status">
         {nothing && (

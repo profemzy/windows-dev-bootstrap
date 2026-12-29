@@ -366,7 +366,9 @@ The code is in `desktop/src-tauri/core/src/assistant/`.
 
 - The request goes out from Rust, as one Chat Completions call without streaming or tools.
   The page cannot reach the network, and supplies text, never a destination.
-- A new address needs the user's agreement in a native dialog, except on this PC.
+- A new address needs the user's agreement in a native dialog, after the key and the model name were checked.
+  Only `localhost` and loopback addresses written as numbers need none, because any other name can lead elsewhere later.
+- When the app runs with another account than the one signed in, it does not use that account's connection.
 - `https` is allowed everywhere, and `http` only on this PC or a private network.
   A key is never sent over `http` on a network.
   Redirects are not followed.

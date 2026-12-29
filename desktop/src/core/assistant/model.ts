@@ -42,10 +42,13 @@ const PROBES = ['harbour', 'violin', 'meadow'];
 
 /** The list of tools with a made-up one at the start, in the middle and at the end. */
 export function probeCatalog(catalog: Catalog, size: PromptSize): { catalog: Catalog; ids: string[] } {
+  // The short list goes by component, so each probe needs its own: the first, the middle and the last one.
+  const used = catalog.components.filter((c) => catalog.items.some((i) => i.component === c.id));
+  const places = [used[0]!, used[Math.floor(used.length / 2)]!, used.at(-1)!];
   const probes = PROBES.map((word, i): CatalogItem => {
     // Only the description has the word, except in the short list, which has no descriptions.
     const id = size === 'full' ? `check-${i + 1}` : `check-${word}`;
-    return { id, name: `Check ${i + 1}`, description: `Shows the word "${word}".`, component: catalog.items[0]!.component, kind: 'tool', group: '', default: false, sides: ['windows'] };
+    return { id, name: `Check ${i + 1}`, description: `Shows the word "${word}".`, component: places[i]!.id, kind: 'tool', group: '', default: false, sides: ['windows'] };
   });
   const middle = Math.floor(catalog.items.length / 2);
   const items = [probes[0]!, ...catalog.items.slice(0, middle), probes[1]!, ...catalog.items.slice(middle), probes[2]!];

@@ -475,18 +475,29 @@ fn connection_file(app: &AppHandle) -> Result<PathBuf> {
     state_file(app, "assistant.json")
 }
 
-/// Checks an address. The user agrees to a new one in a native dialog, which the page cannot answer.
-async fn agreed(app: &AppHandle, state: &State<'_, App>, address: &str) -> Result<Checked> {
+/// Checks what was typed. The user agrees to a new address in a native dialog, which the page cannot answer.
+async fn agreed(
+    app: &AppHandle,
+    state: &State<'_, App>,
+    address: &str,
+    key: &str,
+) -> Result<Checked> {
     let (checked, new) = state
         .assistant
-        .check(&connection_file(app)?, address)
+        .check(&connection_file(app)?, address, key)
         .await?;
-    if new && checked.place != Place::ThisPc {
+    if new {
         let host = assistant::host(&checked.url);
-        let mut text = format!("WackOps will send your descriptions, the list of tools and your key, if you entered one, to:\n\n{host}\n\nOnly continue if you trust this service.");
-        if checked.place == Place::Network {
-            text += " This address uses http, so others on the network could read and change what is sent.";
-        }
+        // A key does not go over http, so the user is not told that it would.
+        let (what, warning) = if checked.place == Place::Network {
+            ("your descriptions and the list of tools", " This address uses http, so others on the network could read and change what is sent.")
+        } else {
+            (
+                "your descriptions, the list of tools and your key, if you entered one,",
+                "",
+            )
+        };
+        let text = format!("WackOps will send {what} to:\n\n{host}\n\nOnly continue if you trust this service.{warning}");
         let app = app.clone();
         let yes = blocking(move || {
             Ok(app
@@ -504,8 +515,8 @@ async fn agreed(app: &AppHandle, state: &State<'_, App>, address: &str) -> Resul
         if !yes {
             return Err("Nothing was sent.".into());
         }
+        state.assistant.agree(&checked);
     }
-    state.assistant.agree(&checked);
     Ok(checked)
 }
 
@@ -515,59 +526,79 @@ async fn assistant_status(app: AppHandle) -> Result<Option<assistant::Status>> {
 }
 
 #[tauri::command]
-async fn assistant_find_local() -> Result<Vec<assistant::LocalServer>> {
-    Ok(Assistant::find_local().await)
+async fn assistant_find_local(
+    state: State<'_, App>,
+    request: u64,
+) -> Result<Vec<assistant::LocalServer>> {
+    state.assistant.find_local(request).await
 }
 
 #[tauri::command]
 async fn assistant_models(
     app: AppHandle,
     state: State<'_, App>,
+    request: u64,
     address: String,
     key: String,
 ) -> Result<Vec<String>> {
-    let checked = agreed(&app, &state, &address).await?;
+    let checked = agreed(&app, &state, &address, &key).await?;
     let file = connection_file(&app)?;
-    state.assistant.models(&file, &checked, &key).await
+    state.assistant.models(request, &file, &checked, &key).await
 }
 
 #[tauri::command]
 async fn assistant_prepare(
     app: AppHandle,
     state: State<'_, App>,
+    request: u64,
     address: String,
     key: String,
     model: String,
 ) -> Result<()> {
-    let checked = agreed(&app, &state, &address).await?;
+    Assistant::check_model(&model)?;
+    let checked = agreed(&app, &state, &address, &key).await?;
     let file = connection_file(&app)?;
-    state.assistant.prepare(&file, &checked, &key, &model)
+    state
+        .assistant
+        .prepare(request, &file, &checked, &key, &model)
 }
 
 #[tauri::command]
 async fn assistant_ask(
     app: AppHandle,
     state: State<'_, App>,
+    request: u64,
     question: Question,
     testing: bool,
 ) -> Result<Reply> {
     let file = connection_file(&app)?;
-    state.assistant.ask(&file, &question, testing).await
+    state
+        .assistant
+        .ask(request, &file, &question, testing)
+        .await
 }
 
 #[tauri::command]
-fn assistant_cancel(state: State<App>) {
-    state.assistant.cancel();
+fn assistant_cancel(state: State<App>, request: u64) {
+    state.assistant.cancel(request);
 }
 
 #[tauri::command]
-fn assistant_save(app: AppHandle, state: State<App>, size: Size) -> Result<assistant::Status> {
-    state.assistant.save(&connection_file(&app)?, size)
+async fn assistant_save(app: AppHandle, size: Size) -> Result<assistant::Status> {
+    blocking(move || {
+        let file = connection_file(&app)?;
+        app.state::<App>().assistant.save(&file, size)
+    })
+    .await
 }
 
 #[tauri::command]
-fn assistant_forget(app: AppHandle, state: State<App>) -> Result<()> {
-    state.assistant.forget(&connection_file(&app)?)
+async fn assistant_forget(app: AppHandle) -> Result<()> {
+    blocking(move || {
+        let file = connection_file(&app)?;
+        app.state::<App>().assistant.forget(&file)
+    })
+    .await
 }
 
 // --- Window --------------------------------------------------------------------------------

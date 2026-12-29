@@ -40,11 +40,11 @@ export const tauriBackend: Backend = {
   saveAgentsFile: (content, expected) => invoke('save_agents_file', { content, expected }),
 
   assistantStatus: () => invoke('assistant_status'),
-  assistantFindLocal: () => invoke('assistant_find_local'),
-  assistantModels: (address, key) => invoke('assistant_models', { address, key }),
-  assistantPrepare: (address, key, model) => invoke('assistant_prepare', { address, key, model }),
-  assistantAsk: (question, testing) => invoke('assistant_ask', { question, testing }),
-  assistantCancel: () => invoke('assistant_cancel'),
+  assistantFindLocal: (request) => invoke('assistant_find_local', { request }),
+  assistantModels: (request, address, key) => invoke('assistant_models', { request, address, key }),
+  assistantPrepare: (request, address, key, model) => invoke('assistant_prepare', { request, address, key, model }),
+  assistantAsk: (request, question, testing) => invoke('assistant_ask', { request, question, testing }),
+  assistantCancel: (request) => invoke('assistant_cancel', { request }),
   assistantSave: (size) => invoke('assistant_save', { size }),
   assistantForget: () => invoke('assistant_forget'),
 };

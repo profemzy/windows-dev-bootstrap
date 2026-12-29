@@ -2,11 +2,12 @@ import { useId, useState } from 'react';
 import { useApp } from '../app-state';
 import { Bar, Confirm, Field } from '../components/ui';
 import { testModel } from '../core/assistant/model';
+import type { LocalServer } from '../services/backend';
 import { useModel, Waiting } from './useModel';
 
 /** Optional: any service with an OpenAI-compatible API. Without one, suggestions come from matching words. */
 export function ModelConnection() {
-  const { connection, setConnection, backend, attempt, otherUser } = useApp();
+  const { connection, setConnection, backend, attempt, otherUser, accountUnknown } = useApp();
   const [editing, setEditing] = useState(false);
   const [asking, setAsking] = useState(false);
   const title = useId();
@@ -27,6 +28,8 @@ export function ModelConnection() {
         <Bar tone="info" title="Not available here">
           The app runs with another account than yours. Open it normally to use your connection.
         </Bar>
+      ) : accountUnknown ? (
+        <p className="muted">Checking which account the app runs with.</p>
       ) : connection && !editing ? (
         <div className="card stack">
           <div>
@@ -65,6 +68,7 @@ function ConnectionForm({ onClose, onSaved }: { onClose: (() => void) | null; on
   const [name, setName] = useState(connection?.model ?? '');
   const [models, setModels] = useState<string[]>([]);
   const [note, setNote] = useState('');
+  const [servers, setServers] = useState<LocalServer[]>([]);
   const [task, setTask] = useState('');
   const model = useModel(true);
   const list = useId();
@@ -74,6 +78,7 @@ function ConnectionForm({ onClose, onSaved }: { onClose: (() => void) | null; on
   const changed = () => {
     model.clear();
     setNote('');
+    setServers([]);
   };
   const offer = (names: string[], where: string) => {
     setModels(names);
@@ -83,31 +88,39 @@ function ConnectionForm({ onClose, onSaved }: { onClose: (() => void) | null; on
   const showModels = () => {
     changed();
     setTask('Asking for the models');
-    void model.run(async () => {
-      const names = await backend.assistantModels(address, key);
+    void model.run(async (_, request) => {
+      const names = await backend.assistantModels(request, address, key);
       return () => offer(names, 'at this address');
     });
   };
   const findLocal = () => {
     changed();
     setTask('Looking on this PC');
-    void model.run(async () => {
-      const [server] = await backend.assistantFindLocal();
+    void model.run(async (_, request) => {
+      const found = await backend.assistantFindLocal(request);
       return () => {
-        if (!server) return setNote('No Ollama or LM Studio is running on this PC.');
-        setAddress(server.address);
-        setKey('');
-        setName('');
-        offer(server.models, `in ${server.name}`);
+        const ready = found.filter((s) => s.models.length > 0);
+        if (ready.length > 1) {
+          setServers(ready);
+          setNote('More than one is running on this PC. Which one do you want to use?');
+        } else if (found.length > 0) pick(ready[0] ?? found[0]!);
+        else setNote('No Ollama or LM Studio is running on this PC.');
       };
     });
+  };
+  const pick = (server: LocalServer) => {
+    setServers([]);
+    setAddress(server.address);
+    setKey('');
+    setName('');
+    offer(server.models, `in ${server.name}`);
   };
   const testAndSave = () => {
     if (!catalog) return;
     changed();
     setTask('Testing with a sample description');
-    void model.run(async (ask) => {
-      await backend.assistantPrepare(address, key, name);
+    void model.run(async (ask, request) => {
+      await backend.assistantPrepare(request, address, key, name);
       const size = await testModel(ask, catalog);
       return async () => {
         const saved = await backend.assistantSave(size);
@@ -193,6 +206,15 @@ function ConnectionForm({ onClose, onSaved }: { onClose: (() => void) | null; on
       <p role="status" className={note ? undefined : 'visually-hidden'}>
         {note}
       </p>
+      {servers.length > 0 && (
+        <div className="row row--wrap">
+          {servers.map((s) => (
+            <button key={s.name} type="button" className="btn" onClick={() => pick(s)}>
+              {s.name}
+            </button>
+          ))}
+        </div>
+      )}
       {model.busy && <Waiting text={task} onCancel={model.cancel} />}
       {model.error !== null && (
         <Bar tone="danger" title="This did not work">
