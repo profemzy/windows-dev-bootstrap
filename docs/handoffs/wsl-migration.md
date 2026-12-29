@@ -146,11 +146,14 @@ Report pass, fail or not tested for each.
 This creates a separate test system and leaves an existing Ubuntu alone.
 It needs about 5 GB free.
 Stop if `SpikeLinux` exists in `wsl --list`, or if the file below already exists.
-Use the newest Ubuntu name shown by `wsl --list --online` if `Ubuntu-26.04` is not there.
+It uses the newest Ubuntu that Microsoft offers now.
 
 ```powershell
 $env:WSL_UTF8 = 1
 $f = "$env:USERPROFILE\.cloud-init\SpikeLinux.user-data"; Test-Path $f     # must be False
+$newest = wsl --list --online | Select-String '^\W*(Ubuntu-(\d+\.\d+))\s' | ForEach-Object { $_.Matches[0] } |
+  Sort-Object { [version]$_.Groups[2].Value } | Select-Object -Last 1 | ForEach-Object { $_.Groups[1].Value }
+$newest                                                                    # must be one name; if empty, stop
 New-Item -ItemType Directory -Force "$env:USERPROFILE\.cloud-init" | Out-Null
 @'
 #cloud-config
@@ -165,7 +168,7 @@ write_files:
     [user]
     default=dev
 '@ | Set-Content -Encoding ascii $f
-wsl --install Ubuntu-26.04 --name SpikeLinux --no-launch
+wsl --install $newest --name SpikeLinux --no-launch
 wsl -d SpikeLinux --user root -- cloud-init status --wait
 wsl --terminate SpikeLinux
 wsl -d SpikeLinux -- whoami
@@ -187,6 +190,27 @@ Report what happened, and any error text.
 
 ## Stage 3: prepare Ubuntu
 
+**Find the Ubuntu to use.**
+Do not assume its name, because every PC differs and an owner can rename it.
+This starts each Linux system for a moment and changes nothing:
+
+```powershell
+$env:WSL_UTF8 = 1
+wsl --list --verbose
+wsl --list --quiet | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^(docker-desktop|rancher-desktop|podman-)' } |
+  ForEach-Object { "$_ : $(wsl -d $_ -- grep ^ID= /etc/os-release)" }
+```
+
+The ones that say `ID=ubuntu` count, whatever they are called.
+
+- **One:** use it, and tell the owner its name.
+- **Several:** **ASK** which one to use, and show the name, WSL version and which is the default.
+  Do not guess.
+- **None:** see step 2.
+
+`<name>` below, and in stage 4, is the name found or chosen here.
+Write it in the report.
+
 1. **An Ubuntu under WSL 2 exists already:** keep it.
    Do not make a second one.
    Offer a backup first, **ASK**, because it stops Linux: `wsl --shutdown`, then `wsl --export <name> "$env:USERPROFILE\wsl-migration\ubuntu-before.tar"`.
@@ -202,14 +226,33 @@ Report what happened, and any error text.
 6. Set `user.name` and `user.email` in Linux Git to the same values as on Windows.
 7. Code belongs in `~/projects` in Linux, not under `/mnt/c`, which is much slower.
 
-### SSH keys: a fresh key in WSL, and keep the Windows one for now
+### SSH keys: the owner chooses
 
-This is the recommended choice.
-**ASK** the owner to confirm it.
+**ASK** which one the owner wants, unless they have already decided.
 
-- Each side then has its own key, which can be cancelled without affecting the other, and no private key is copied.
-- Do **not** delete the Windows key.
-  Windows apps, servers and commit signing may still use it.
+- **A. Keep the existing key for both sides.**
+  Nothing has to change on GitHub or on servers.
+  If the key is ever exposed, it must be replaced for both sides.
+- **B. Create a separate key in WSL.**
+  Each side can then be cancelled without affecting the other.
+  The new public key has to be added to every service and server.
+
+With both, do **not** delete the Windows key.
+Windows apps, servers and commit signing may still use it.
+
+#### A. Keep the existing key
+
+1. Look, without opening the private key: `ls -ld ~/.ssh; ls -lL ~/.ssh`.
+   `~/.ssh` may be a link to the Windows folder.
+   Leave the link and the files as they are.
+2. Test: `ssh -T git@github.com`.
+   A greeting means it works, even though the exit code is 1.
+   On the first connection, compare the fingerprint with the one GitHub publishes.
+3. Test each server in `.ssh/config` that the owner names.
+4. If Ubuntu cannot see the key, or SSH says that its permissions are "too open", stop and report the exact message.
+   Do not copy the key, change its permissions or create another one.
+
+#### B. Create a separate key
 
 The owner runs this in Ubuntu, and types a passphrase that you do not see.
 **Stop if the file already exists.**
@@ -231,7 +274,7 @@ cat ~/.ssh/id_ed25519.pub     # the public half: safe to share
 
 Exceptions, to report and not solve alone: a server that the owner cannot change, a key issued by an employer, and a key on a hardware token.
 
-Retire the Windows key only when every host works from WSL and nothing on Windows needs it.
+With B, retire the Windows key only when every host works from WSL and nothing on Windows needs it.
 The owner removes it from the services first, then decides about the file.
 
 ## Stage 4: install the tools in Ubuntu
@@ -300,7 +343,7 @@ Leave out names, email addresses, host names, company names, keys and tokens.
 - Date, last finished stage:
 - Windows edition and build, processor type (x64 or ARM64), memory, free space:
 - Agent runs on: Windows / WSL. PC managed by an employer: yes / no / unknown
-- WSL version, distributions with WSL version, Ubuntu release, systemd on, networkingMode:
+- WSL version, distributions with WSL version, Ubuntu used (name and release), systemd on, networkingMode:
 
 ## Tests
 | Test | Pass / fail / not tested | What happened, with exact error text |
@@ -315,7 +358,7 @@ Leave out names, email addresses, host names, company names, keys and tokens.
 
 - Installer commit used, items that failed, with the message:
 - Tools without an id in the installer:
-- SSH: new WSL key made, services tested, exceptions:
+- SSH: existing key kept or new WSL key made, services tested, exceptions:
 - Work not pushed, or container data at risk:
 - Problems, surprises, and anything that differed from this document:
 - Questions for the owner:
