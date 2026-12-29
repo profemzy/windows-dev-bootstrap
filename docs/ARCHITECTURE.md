@@ -366,6 +366,16 @@ or as a declared fallback, always over HTTPS, and the log says so.
 4. Add `aliases` if people use other words for it.
 5. Run the tests: `pwsh -Command "Invoke-Pester ./tests"`. They check the catalog too.
 
+## Making a release
+
+1. Set the same version in `desktop/package.json`, `desktop/src-tauri/tauri.conf.json` and
+   `desktop/src-tauri/Cargo.toml`.
+2. Write the notes in `docs/releases/v<version>.md` and merge them.
+3. Push the tag `v<version>` on `main`. CI runs all tests, builds the installers and creates a draft release with
+   the notes and `SHA256SUMS.txt`.
+4. Read the draft, try its installer, and publish it on GitHub. CI never publishes, and never replaces the files of
+   a published release.
+
 ## Clarifications
 
 - **Audit:** component scripts run with `Mode = 'audit'` and `DryRun = true`, so `-Test` blocks must be read-only.
