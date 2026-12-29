@@ -3,7 +3,7 @@ import type { Catalog } from '../catalog';
 import { DEFAULT_CONFIG, type SetupConfig } from '../config';
 import { chooseProfile, resolveSelection, setItem } from '../selection';
 import { real, small } from '../test-catalog';
-import { applyProposal, changeProposal, choose, findQuote, MAX_REPLY, NEVER_TICKED, overview, readProposal, tick, undoProposal, versionIn, type Proposal } from './proposal';
+import { applyProposal, changeProposal, choose, effectOf, findQuote, MAX_REPLY, NEVER_TICKED, overview, readProposal, tick, undoProposal, versionIn, type Proposal } from './proposal';
 import { buildPrompt, withChange } from './prompt';
 import { matchWords } from './words';
 
@@ -163,6 +163,27 @@ describe('changeProposal', () => {
   it('can bring something back', () => {
     expect(selected(change('Terraform, no VS Code', 'add VS Code after all')).has('vscode')).toBe(true);
   });
+});
+
+describe('effectOf', () => {
+  const nothing = { role: null, added: [], removed: [], nodeVersion: null, pythonVersion: null };
+  const effect = (first: string, request: string) => {
+    const before = matchWords(first, real);
+    const after = changeProposal(real, before, matchWords(request, real), false);
+    const result = effectOf(real, DEFAULT_CONFIG, before, after);
+    // What we say is what happens to the setup.
+    const count = (p: Proposal) => real.items.filter((i) => selected(p).has(i.id)).length;
+    expect(count(after)).toBe(count(before) + result.added.length - result.removed.length);
+    return result;
+  };
+  const work = 'I write Terraform for AWS. We use Podman, not Docker Desktop. I also use Go and Neovim, and want Claude Code.';
+
+  it('names only what really changes', () => {
+    expect(effect(work, 'no Kubernetes tools, no Claude Code, and use Python 3.12')).toEqual({ ...nothing, removed: ['claude-code'], pythonVersion: '3.12' });
+  });
+  it('names a version alone', () => expect(effect(work, 'use Python 3.12')).toEqual({ ...nothing, pythonVersion: '3.12' }));
+  it('names tools that were selected before', () => expect(effect('Kubernetes on AWS with Helm', 'no Helm').removed).toContain('helm'));
+  it('sees when nothing changes', () => expect(effect(work, 'no Rancher Desktop')).toEqual(nothing));
 });
 
 describe('the choices of the user', () => {

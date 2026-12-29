@@ -94,6 +94,7 @@ function Get-SystemReport {
         elevatedAsOtherUser = & $probe { Test-ElevatedAsOtherUser }
         powershellVersion = $PSVersionTable.PSVersion.ToString()
         wingetVersion     = $(if ($null -ne $winget) { $winget.ToString() } else { $null })
+        wingetFound       = (Test-CommandExists -Name 'winget')
         developerMode     = & $asFlag 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' 'AllowDevelopmentWithoutDevLicense'
         longPaths         = & $asFlag 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' 'LongPathsEnabled'
         sshAgentRunning   = $sshAgent
@@ -153,7 +154,7 @@ function Write-AuditText {
     param([Parameter(Mandatory = $true)]$Report, [Parameter(Mandatory = $true)][PSCustomObject]$Catalog)
     $system = $Report.system
     Write-Host "$($system.osName) $($system.osVersion) (build $($system.build), $($system.architecture)), PowerShell $($system.powershellVersion)"
-    Write-Host "Administrator: $($system.isAdmin)   WinGet: $(if ($system.wingetVersion) { $system.wingetVersion } else { 'not available' })   Restart pending: $($system.rebootPending)"
+    Write-Host "Administrator: $($system.isAdmin)   WinGet: $(if ($system.wingetVersion) { $system.wingetVersion } elseif ($system.wingetFound) { 'found, but it did not start' } else { 'not available' })   Restart pending: $($system.rebootPending)"
     if ($system.elevatedAsOtherUser) { Write-Host 'Elevated with another account: items that belong to your own account are shown as unknown.' -ForegroundColor Yellow }
     foreach ($drive in $system.drives) {
         $kind = ''

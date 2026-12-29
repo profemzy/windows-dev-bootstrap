@@ -74,11 +74,14 @@ pub fn engine(root: &Path, args: impl IntoIterator<Item = impl Into<OsString>>) 
     cmd
 }
 
-/// Tauri returns `\\?\C:\...` paths, which Windows PowerShell does not accept.
-fn plain_path(path: &Path) -> PathBuf {
+/// Tauri returns `\\?\C:\...` paths, which Windows PowerShell does not accept and nobody wants to read.
+pub fn plain_path(path: &Path) -> PathBuf {
     match path.to_str().and_then(|p| p.strip_prefix(r"\\?\")) {
-        Some(rest) if !rest.starts_with("UNC") => rest.into(),
-        _ => path.into(),
+        Some(rest) => match rest.strip_prefix(r"UNC\") {
+            Some(share) => format!(r"\\{share}").into(),
+            None => rest.into(),
+        },
+        None => path.into(),
     }
 }
 
@@ -113,7 +116,8 @@ mod tests {
         );
         assert_eq!(
             plain_path(Path::new(r"\\?\UNC\server\x")),
-            Path::new(r"\\?\UNC\server\x")
+            Path::new(r"\\server\x")
         );
+        assert_eq!(plain_path(Path::new(r"D:\plain")), Path::new(r"D:\plain"));
     }
 }

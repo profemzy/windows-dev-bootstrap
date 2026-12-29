@@ -177,7 +177,7 @@ Describe 'Install-All.ps1 as a process' {
             ($audit.items | Where-Object { $_.id -eq 'crash-first' }).status | Should -Be 'installed'
             ($audit.items | Where-Object { $_.id -eq 'good' }).status | Should -Be 'missing'
         }
-        foreach ($name in 'osName', 'osVersion', 'build', 'architecture', 'memoryGb', 'hostname', 'username', 'isAdmin', 'elevatedAsOtherUser', 'powershellVersion', 'wingetVersion', 'developerMode', 'longPaths', 'sshAgentRunning', 'rebootPending', 'drives', 'wsl') {
+        foreach ($name in 'osName', 'osVersion', 'build', 'architecture', 'memoryGb', 'hostname', 'username', 'isAdmin', 'elevatedAsOtherUser', 'powershellVersion', 'wingetVersion', 'wingetFound', 'developerMode', 'longPaths', 'sshAgentRunning', 'rebootPending', 'drives', 'wsl') {
             $audit.system.PSObject.Properties.Name | Should -Contain $name
         }
         Test-Path (Join-Path $folder 'WinDevBootstrap') | Should -BeFalse

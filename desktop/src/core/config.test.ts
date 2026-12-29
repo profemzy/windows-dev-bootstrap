@@ -56,6 +56,18 @@ describe('options', () => {
     expect(validateOptions(setup({ projectsDir: '%USERPROFILE%\\code', gitUserEmail: 'a@b.c', devDrive: 'none' }))).toEqual({});
   });
 
+  it.each([
+    ['nodeVersion', ['lts', 'latest', '22', '22.11', '22.11.0'], ['banana', 'v22', '22.', '0', '22 ', '22.1.2.3', 'not valid!', '']],
+    ['pythonVersion', ['3.13', '3.9', '3.13.1'], ['banana', '3', '2.7', 'latest', '3.13t', '3.x', '']],
+  ] as const)('checks %s', (field, good, bad) => {
+    for (const version of good) expect(validateOptions(setup({ [field]: version })), version).toEqual({});
+    for (const version of bad) expect(Object.keys(validateOptions(setup({ [field]: version }))), version).toEqual([field]);
+  });
+
+  it('knows the latest Python only in Linux', () => {
+    expect(validateOptions(setup({ pythonVersion: 'latest', toolsIn: 'wsl' }))).toEqual({});
+  });
+
   it('keeps a drive root but no other trailing backslash', () => {
     expect(normalise(setup({ projectsDir: 'D:\\' })).projectsDir).toBe('D:\\');
     expect(normalise(setup({ projectsDir: 'D:\\My Code\\\\' })).projectsDir).toBe('D:\\My Code');

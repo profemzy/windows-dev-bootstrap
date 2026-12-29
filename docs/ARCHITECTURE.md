@@ -166,7 +166,7 @@ is accepted as a workspace. Cache variables the user already set are preserved.
   "schemaVersion": 1,
   "system": {
     "osName": "", "osVersion": "", "build": 26100, "architecture": "x64", "hostname": "", "username": "",
-    "isAdmin": false, "elevatedAsOtherUser": false, "powershellVersion": "", "wingetVersion": null,
+    "isAdmin": false, "elevatedAsOtherUser": false, "powershellVersion": "", "wingetVersion": null, "wingetFound": false,
     "developerMode": false, "longPaths": false, "sshAgentRunning": false, "rebootPending": false,
     "drives": [{ "letter": "C", "label": "", "fileSystem": "NTFS", "sizeGb": 0, "freeGb": 0,
                  "isDevDrive": false, "isTrusted": false }],

@@ -6,9 +6,11 @@ import {
   changeProposal,
   choose,
   CONTAINER_ENGINES,
+  effectOf,
   NEVER_TICKED,
   overview,
   tick,
+  type Effect,
   type Proposal as Suggestion,
   type ProposedItem,
   type Topic,
@@ -37,13 +39,19 @@ const ANSWERS: Record<string, string> = {
   hcloud: 'Hetzner Cloud',
 };
 
-/** Ids whose suggestion is not the same in both. */
-function differences(catalog: Catalog, a: Suggestion, b: Suggestion): string[] {
-  const state = (p: Suggestion, id: string) => {
-    const item = p.items.find((i) => i.id === id);
-    return item ? `${item.want} ${item.ticked}` : '';
-  };
-  return catalog.items.filter((i) => state(a, i.id) !== state(b, i.id)).map((i) => i.id);
+const nodeName = (version: string) => `Node.js ${version === 'lts' ? 'LTS' : version}`;
+
+/** What a change did, in words. */
+function describeEffect(catalog: Catalog, effect: Effect): string {
+  const names = (ids: string[]) => ids.slice(0, 6).map((id) => catalog.item.get(id)!.name).join(', ') + (ids.length > 6 ? ` and ${ids.length - 6} more` : '');
+  const parts = [
+    effect.role && `Role: ${catalog.profiles.find((p) => p.id === effect.role)!.name}.`,
+    effect.added.length > 0 && `Added: ${names(effect.added)}.`,
+    effect.removed.length > 0 && `Left out: ${names(effect.removed)}.`,
+    effect.nodeVersion && `Version: ${nodeName(effect.nodeVersion)}.`,
+    effect.pythonVersion && `Version: Python ${effect.pythonVersion}.`,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' ') : 'Nothing changed. The setup already matches.';
 }
 
 export function Proposal({ steps, open }: { steps: ReactNode; open: NonNullable<Assistant['open']> }) {
@@ -69,12 +77,10 @@ export function Proposal({ steps, open }: { steps: ReactNode; open: NonNullable<
 
   const update = (next: Suggestion) => setAssistant({ open: { ...open, current: next } });
   const replace = (next: Suggestion, unknown: string[]) => {
-    const ids = differences(catalog, current, next);
-    const what = [...(next.role === current.role ? [] : ['the role']), ...ids.map((id) => catalog.item.get(id)!.name)];
-    if (next.nodeVersion !== current.nodeVersion || next.pythonVersion !== current.pythonVersion) what.push('a version');
-    setAssistant({ open: { suggested: next, current: next, changed: ids, dropped: unknown } });
+    const effect = effectOf(catalog, config, current, next);
+    setAssistant({ open: { suggested: next, current: next, changed: [...effect.added, ...effect.removed], dropped: unknown } });
     setRequest('');
-    setStatus(what.length > 0 ? `Changed: ${what.slice(0, 8).join(', ')}${what.length > 8 ? ` and ${what.length - 8} more` : ''}.` : 'Nothing changed.');
+    setStatus(describeEffect(catalog, effect));
     page.current?.scrollTo({ top: 0 });
     heading.current?.focus();
   };
@@ -105,7 +111,7 @@ export function Proposal({ steps, open }: { steps: ReactNode; open: NonNullable<
   // What the user named comes first: it answers "did it see that I use this?". Then tools before settings.
   const rank = (i: CatalogItem) => (listed.has(i.id) ? 0 : i.kind === 'tool' ? 1 : 2);
   const included = [...view.included].sort((a, b) => rank(a) - rank(b));
-  const versions = [current.nodeVersion && `Node.js ${current.nodeVersion === 'lts' ? 'LTS' : current.nodeVersion}`, current.pythonVersion && `Python ${current.pythonVersion}`].filter(Boolean);
+  const versions = [current.nodeVersion && nodeName(current.nodeVersion), current.pythonVersion && `Python ${current.pythonVersion}`].filter(Boolean);
 
   const row = (item: ProposedItem) => (
     <Row

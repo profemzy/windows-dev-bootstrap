@@ -19,6 +19,12 @@ describe('the audit', () => {
     expect(check({ system: { wsl: { available: false } } }, 'wsl')).toMatchObject({ value: 'Not installed', state: 'info' });
   });
 
+  it('tells a WinGet that does not start from one that is missing', () => {
+    expect(check({ system: { wingetVersion: '1.30.320', wingetFound: true } }, 'winget')).toMatchObject({ value: '1.30.320', state: 'ok' });
+    expect(check({ system: { wingetVersion: null, wingetFound: true } }, 'winget')).toMatchObject({ value: 'Did not start', state: 'unknown' });
+    expect(check({ system: { wingetVersion: null, wingetFound: false } }, 'winget')).toMatchObject({ value: 'Not detected', state: 'unknown' });
+  });
+
   it('describes the Dev Drive', () => {
     const drives = (isDevDrive: boolean | null, isTrusted: boolean | null) => ({ system: { drives: [{ letter: 'D', isDevDrive, isTrusted }] } });
     expect(check(drives(true, true), 'dev-drive')).toMatchObject({ value: 'D:, trusted', state: 'ok' });
