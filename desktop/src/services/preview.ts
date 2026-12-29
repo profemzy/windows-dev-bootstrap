@@ -10,7 +10,8 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * For trying out situations: `?fast` runs quickly, `?fresh` is an administrator on a new PC that needs a restart,
- * `?other-user` is elevated with another account, and `?restarted` pretends that Windows restarted.
+ * `?other-user` is elevated with another account, `?several` has more than one Ubuntu, and `?restarted` pretends
+ * that Windows restarted.
  */
 const scenario = new URLSearchParams(location.search);
 const OTHER = scenario.has('other-user');
@@ -43,7 +44,7 @@ const audit = {
       { letter: 'C', label: 'Windows', fileSystem: 'NTFS', sizeGb: 476, freeGb: 268, isDevDrive: false, isTrusted: false },
       { letter: 'E', label: 'Dev', fileSystem: 'ReFS', sizeGb: 200, freeGb: 188, isDevDrive: true, isTrusted: true },
     ],
-    wsl: { available: true, distros: [{ name: 'Ubuntu', state: 'Stopped', version: 2, isDefault: true }] },
+    wsl: { available: true, distros: (scenario.has('several') ? ['Ubuntu-26.04', 'Ubuntu-24.04', 'Debian'] : FRESH ? [] : ['Ubuntu-26.04']).map((name, i) => ({ name, state: 'Stopped', version: 2, isDefault: i === 0, isUbuntu: name !== 'Debian' })) },
   },
   items: catalog.items.map((i) => ({
     id: i.id,

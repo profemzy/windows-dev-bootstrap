@@ -90,7 +90,7 @@ Export a file from the app, or write one, and give it to your team. Every field 
   "includeItems": ["aws-cli", "docker-desktop"],
   "excludeItems": ["lazygit"],
   "devDrive": "auto",
-  "distroName": "Ubuntu",
+  "distroName": "auto",
   "nodeVersion": "lts",
   "pythonVersion": "3.13"
 }

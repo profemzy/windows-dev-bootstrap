@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "components": [
+    {"id": "devdrive", "order": 1, "name": "devdrive", "category": "Core", "description": "Test component.", "script": "scripts/01-Setup-DevDrive.ps1"},
+    {"id": "windows", "order": 2, "name": "windows", "category": "Core", "description": "Test component.", "script": "scripts/02-Configure-Windows.ps1"},
+    {"id": "shelltools", "order": 3, "name": "shelltools", "category": "Core", "description": "Test component.", "script": "scripts/03-Install-ShellTools.ps1"},
+    {"id": "runtimes", "order": 5, "name": "runtimes", "category": "Core", "description": "Test component.", "script": "scripts/05-Install-Runtimes.ps1"},
+    {"id": "wsl-docker-cli", "order": 11, "name": "wsl-docker-cli", "category": "Core", "description": "Test component.", "script": "scripts/11-Setup-DockerCli-WSL.ps1"}
+  ],
+  "items": [
+    {"id": "drive-setup", "component": "devdrive", "kind": "tool", "name": "drive-setup", "description": "Test item.", "group": "Test", "default": true, "install": {"method": "winget", "id": "Test.drive-setup"}, "place": "windows-mode"},
+    {"id": "terminal", "component": "windows", "kind": "tool", "name": "terminal", "description": "Test item.", "group": "Test", "default": true, "install": {"method": "winget", "id": "Test.terminal"}},
+    {"id": "git", "component": "windows", "kind": "tool", "name": "git", "description": "Test item.", "group": "Test", "default": true, "install": {"method": "winget", "id": "Test.git"}, "place": "both"},
+    {"id": "git-credentials", "component": "windows", "kind": "tool", "name": "git-credentials", "description": "Test item.", "group": "Test", "default": true, "place": "wsl-mode", "wslRequires": ["git"]},
+    {"id": "ripgrep", "component": "shelltools", "kind": "tool", "name": "ripgrep", "description": "Test item.", "group": "Test", "default": true, "install": {"method": "winget", "id": "Test.ripgrep"}, "place": "follows"},
+    {"id": "git-bash", "component": "shelltools", "kind": "tool", "name": "git-bash", "description": "Test item.", "group": "Test", "default": false, "install": {"method": "winget", "id": "Test.git-bash"}, "place": "windows"},
+    {"id": "zsh", "component": "shelltools", "kind": "tool", "name": "zsh", "description": "Test item.", "group": "Test", "default": false, "place": "wsl-mode"},
+    {"id": "shell-config", "component": "shelltools", "kind": "tool", "name": "shell-config", "description": "Test item.", "group": "Test", "default": false, "install": {"method": "winget", "id": "Test.shell-config"}, "requires": ["git-bash"], "place": "both", "wslRequires": ["zsh"]},
+    {"id": "cpp-build-tools", "component": "runtimes", "kind": "tool", "name": "cpp-build-tools", "description": "Test item.", "group": "Test", "default": false, "install": {"method": "winget", "id": "Test.cpp-build-tools"}, "place": "windows"},
+    {"id": "build-essential", "component": "runtimes", "kind": "tool", "name": "build-essential", "description": "Test item.", "group": "Test", "default": false, "place": "wsl-mode"},
+    {"id": "rust", "component": "runtimes", "kind": "tool", "name": "rust", "description": "Test item.", "group": "Test", "default": false, "install": {"method": "winget", "id": "Test.rust"}, "requires": ["cpp-build-tools"], "place": "follows", "wslRequires": ["build-essential"]},
+    {"id": "wsl", "component": "wsl-docker-cli", "kind": "tool", "name": "wsl", "description": "Test item.", "group": "Test", "default": true, "install": {"method": "winget", "id": "Test.wsl"}, "place": "windows"},
+    {"id": "wsl-distro", "component": "wsl-docker-cli", "kind": "tool", "name": "wsl-distro", "description": "Test item.", "group": "Test", "default": true, "install": {"method": "winget", "id": "Test.wsl-distro"}, "requires": ["wsl"], "place": "windows"},
+    {"id": "wsl-config", "component": "wsl-docker-cli", "kind": "tool", "name": "wsl-config", "description": "Test item.", "group": "Test", "default": false, "install": {"method": "winget", "id": "Test.wsl-config"}, "place": "windows"},
+    {"id": "chrome-link", "component": "wsl-docker-cli", "kind": "tool", "name": "chrome-link", "description": "Test item.", "group": "Test", "default": false, "place": "wsl-mode", "wslRequires": ["wsl-config"]},
+    {"id": "wsl-toolset", "component": "wsl-docker-cli", "kind": "tool", "name": "wsl-toolset", "description": "Test item.", "group": "Test", "default": false, "install": {"method": "winget", "id": "Test.wsl-toolset"}, "requires": ["wsl-distro"], "place": "windows-mode"},
+    {"id": "docker-cli", "component": "wsl-docker-cli", "kind": "tool", "name": "docker-cli", "description": "Test item.", "group": "Test", "default": true, "install": {"method": "winget", "id": "Test.docker-cli"}, "exclusiveGroup": "container-engine", "place": "windows-mode"},
+    {"id": "docker-engine", "component": "wsl-docker-cli", "kind": "tool", "name": "docker-engine", "description": "Test item.", "group": "Test", "default": true, "exclusiveGroup": "container-engine", "place": "wsl-mode"},
+    {"id": "docker-desktop", "component": "wsl-docker-cli", "kind": "tool", "name": "docker-desktop", "description": "Test item.", "group": "Test", "default": false, "install": {"method": "winget", "id": "Test.docker-desktop"}, "exclusiveGroup": "container-engine", "requires": ["wsl"], "place": "windows"},
+    {"id": "podman", "component": "wsl-docker-cli", "kind": "tool", "name": "podman", "description": "Test item.", "group": "Test", "default": false, "install": {"method": "winget", "id": "Test.podman"}, "exclusiveGroup": "container-engine", "requires": ["wsl"], "place": "follows"}
+  ],
+  "profiles": [
+    {"id": "dev", "name": "Developer", "description": "Default.", "components": ["devdrive", "windows", "shelltools", "runtimes", "wsl-docker-cli"], "items": ["build-essential"]},
+    {"id": "minimal", "name": "Minimal", "description": "Basics.", "components": ["windows", "shelltools"]}
+  ]
+}

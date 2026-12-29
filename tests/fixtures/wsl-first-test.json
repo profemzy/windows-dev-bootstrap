@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "toolsIn": "wsl",
+  "distroName": "Ubuntu-24.04",
+  "components": ["wsl-docker-cli"],
+  "includeItems": ["git", "jq", "node"],
+  "excludeItems": ["wsl-config", "wsl-open", "docker-engine", "docker-compose", "docker-buildx", "lazydocker"],
+  "devDrive": "none"
+}

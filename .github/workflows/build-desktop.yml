@@ -56,7 +56,7 @@ jobs:
         shell: pwsh
         run: |
           Install-Module PSScriptAnalyzer -RequiredVersion $env:ANALYZER_VERSION -Force -Scope CurrentUser
-          $findings = foreach ($path in 'Install-All.ps1', 'lib', 'scripts', 'tests', 'config/powershell') {
+          $findings = foreach ($path in 'Install-All.ps1', 'lib', 'scripts', 'tests', 'tools', 'config/powershell') {
             Invoke-ScriptAnalyzer -Path $path -Recurse -Settings ./PSScriptAnalyzerSettings.psd1
           }
           $findings | ForEach-Object { "::error file=$(Resolve-Path -Relative $_.ScriptPath),line=$($_.Line)::$($_.RuleName): $($_.Message)" }
@@ -94,6 +94,82 @@ jobs:
           Install-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -SkipPublisherCheck -Scope CurrentUser
           Import-Module Pester -RequiredVersion $env:PESTER_VERSION
           Invoke-Pester -Path .\tests -CI
+
+  # The shell code that prepares a distribution runs here for real, against a fake wsl.exe.
+  pester-linux:
+    name: Pester (tools in Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the shell code
+        run: shellcheck lib/wsl-prepare.sh tests/fixtures/linux-stub/apply.sh tests/fixtures/fake-wsl/*
+      - name: Test
+        shell: pwsh
+        run: |
+          Install-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -SkipPublisherCheck -Scope CurrentUser
+          Import-Module Pester -RequiredVersion $env:PESTER_VERSION
+          Invoke-Pester -Path ./tests -CI
+
+  # A real WSL 2 with a new Ubuntu: the same narrow path as the first test on a PC. The image has WSL installed.
+  # Not needed for a release: it depends on downloads from Ubuntu and Microsoft, which fail now and then.
+  engine-wsl:
+    name: Tools in Linux on real WSL (${{ matrix.host }})
+    runs-on: windows-2025
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [powershell, pwsh]
+    env:
+      SETUP: tests/fixtures/wsl-first-test.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Use the stub while there is no copy of the Linux installer
+        shell: pwsh
+        run: |
+          if (-not (Test-Path linux)) {
+            . ./tests/TestHelpers.ps1
+            New-StubInstaller -Path "$PWD/linux"
+            '::warning::There is no linux/ folder, so this run used the stub installer.'
+          }
+      - name: Install into a new Ubuntu
+        shell: pwsh
+        run: |
+          wsl.exe --version
+          & ${{ matrix.host }} -NoProfile -ExecutionPolicy Bypass -File ./Install-All.ps1 -ConfigFile $env:SETUP -NonInteractive
+          if ($LASTEXITCODE -ne 0) { throw "The run exited with code $LASTEXITCODE" }
+      - name: A second run changes nothing
+        shell: pwsh
+        run: |
+          & ${{ matrix.host }} -NoProfile -ExecutionPolicy Bypass -File ./Install-All.ps1 -ConfigFile $env:SETUP -NonInteractive
+          if ($LASTEXITCODE -ne 0) { throw "The run exited with code $LASTEXITCODE" }
+          $run = Get-ChildItem "$env:LOCALAPPDATA/WinDevBootstrap/runs" -Directory | Sort-Object Name | Select-Object -Last 1
+          $report = Get-Content "$($run.FullName)/report.json" -Raw | ConvertFrom-Json
+          $report.items | Format-Table side, id, status, message
+          $changed = @($report.items | Where-Object status -ne 'already-present')
+          if ($changed.Count -gt 0) { throw 'The second run changed something' }
+      - name: The audit agrees
+        shell: pwsh
+        run: |
+          $lines = @(& ${{ matrix.host }} -NoProfile -ExecutionPolicy Bypass -File ./Install-All.ps1 -ConfigFile $env:SETUP -Mode audit -Json)
+          if ($LASTEXITCODE -ne 0 -or $lines.Count -ne 1) { $lines; throw "The audit exited with code $LASTEXITCODE" }
+          $audit = $lines[0] | ConvertFrom-Json
+          $audit.system.wsl | ConvertTo-Json -Depth 5
+          if ($audit.system.wsl.defaultUser -in $null, 'root') { throw 'The distribution has no normal default user' }
+          if ($audit.system.wsl.systemd -ne $true) { throw 'systemd is not running' }
+          foreach ($id in 'git', 'jq', 'node') {
+            $item = $audit.items | Where-Object { $_.id -eq $id -and $_.side -eq 'wsl' }
+            if ($item.status -ne 'installed') { throw "$id is '$($item.status)' in Linux" }
+          }
+      - name: Show the logs
+        if: failure()
+        shell: pwsh
+        run: Get-ChildItem "$env:LOCALAPPDATA/WinDevBootstrap/runs" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { "--- $($_.FullName)"; Get-Content $_.FullName }
 
   engine:
     name: Engine on real Windows
@@ -163,7 +239,7 @@ jobs:
 
   build-windows:
     name: Build installers
-    needs: [version, analyze, pester-pwsh, pester-windows-powershell, engine, app-tests]
+    needs: [version, analyze, pester-pwsh, pester-windows-powershell, pester-linux, engine, app-tests]
     runs-on: windows-latest
     timeout-minutes: 60
     steps:

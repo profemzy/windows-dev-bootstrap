@@ -177,7 +177,7 @@ Describe 'Install-All.ps1 as a process' {
             ($audit.items | Where-Object { $_.id -eq 'crash-first' }).status | Should -Be 'installed'
             ($audit.items | Where-Object { $_.id -eq 'good' }).status | Should -Be 'missing'
         }
-        foreach ($name in 'osName', 'osVersion', 'build', 'architecture', 'hostname', 'username', 'isAdmin', 'elevatedAsOtherUser', 'powershellVersion', 'wingetVersion', 'developerMode', 'longPaths', 'sshAgentRunning', 'rebootPending', 'drives', 'wsl') {
+        foreach ($name in 'osName', 'osVersion', 'build', 'architecture', 'memoryGb', 'hostname', 'username', 'isAdmin', 'elevatedAsOtherUser', 'powershellVersion', 'wingetVersion', 'developerMode', 'longPaths', 'sshAgentRunning', 'rebootPending', 'drives', 'wsl') {
             $audit.system.PSObject.Properties.Name | Should -Contain $name
         }
         Test-Path (Join-Path $folder 'WinDevBootstrap') | Should -BeFalse
@@ -203,6 +203,8 @@ Describe 'The real repository' {
         $run = Invoke-Engine -Script (Join-Path $RepoRoot 'Install-All.ps1') -Arguments @('-Mode', 'audit', '-Json')
         $run.ExitCode | Should -Be 0
         $catalog = Import-Catalog (Join-Path $RepoRoot 'config/catalog.json')
-        @((ConvertFrom-Json $run.Text).items | ForEach-Object { $_.id }) | Should -Be @($catalog.items | ForEach-Object { $_.id })
+        $items = @((ConvertFrom-Json $run.Text).items)
+        $items | ForEach-Object { $_.id } | Should -Be @($catalog.items | Where-Object { $_.place -ne 'wsl-mode' } | ForEach-Object { $_.id })
+        $items | ForEach-Object { $_.side } | Select-Object -Unique | Should -Be 'windows'
     }
 }

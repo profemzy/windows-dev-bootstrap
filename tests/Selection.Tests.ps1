@@ -6,12 +6,15 @@ BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
     Reset-TestState
     $catalog = Import-Catalog -Path (Join-Path $PSScriptRoot 'fixtures/selection-catalog.json')
+    $catalogs = @{}
+    foreach ($name in 'selection-catalog.json', 'selection-catalog-wsl.json') { $catalogs[$name] = Import-Catalog -Path (Join-Path $PSScriptRoot "fixtures/$name") }
 }
 
 Describe 'Resolve-Selection (shared with the desktop app)' {
     It '<name>' -ForEach $cases {
         $explicit = @{}
         foreach ($property in $case.config.PSObject.Properties) { $explicit[$property.Name] = $property.Value }
+        $catalog = $catalogs[$case.catalog]
         if ($case.PSObject.Properties['expectError']) {
             { Resolve-Selection -Catalog $catalog -Config (Resolve-Config -Explicit $explicit) } | Should -Throw
             return
@@ -19,11 +22,43 @@ Describe 'Resolve-Selection (shared with the desktop app)' {
         $selection = Resolve-Selection -Catalog $catalog -Config (Resolve-Config -Explicit $explicit)
         (@($selection.Components | ForEach-Object { $_.id }) | Sort-Object) -join ',' | Should -Be ((@($case.expectComponents) | Sort-Object) -join ',')
         (@($selection.Items | ForEach-Object { $_.id }) | Sort-Object) -join ',' | Should -Be ((@($case.expectItems) | Sort-Object) -join ',')
+        # Without expectSides, everything is on Windows.
+        $sides = @($case.expectItems | ForEach-Object { "${_}:windows" })
+        if ($case.PSObject.Properties['expectSides']) { $sides = @($case.expectSides) }
+        (@($selection.Sides | ForEach-Object { "$($_.Id):$($_.Side)" }) | Sort-Object) -join ',' | Should -Be (($sides | Sort-Object) -join ',')
     }
 
     It 'returns components in catalog order, whatever order was asked for' {
         $selection = Resolve-Selection -Catalog $catalog -Config (Resolve-Config -Explicit @{ components = 'editors,windows,shelltools' })
         $selection.Components | ForEach-Object { $_.id } | Should -Be @('windows', 'shelltools', 'editors')
+    }
+}
+
+Describe 'Resolve-Selection with sides' {
+    BeforeEach { $catalog = $catalogs['selection-catalog-wsl.json'] }
+
+    It 'lists the Windows side first, then Linux, each in catalog order' {
+        $selection = Resolve-Selection -Catalog $catalog -Config (Resolve-Config -Explicit @{ toolsIn = 'wsl'; components = 'windows,shelltools' })
+        $selection.Sides | ForEach-Object { "$($_.Id):$($_.Side)" } | Should -Be @('terminal:windows', 'git:windows', 'wsl:windows', 'wsl-distro:windows', 'git:wsl', 'git-credentials:wsl', 'ripgrep:wsl')
+        $selection.Sides[0].Component | Should -Be 'windows'
+    }
+
+    It 'warns about an item that was asked for by name, but not about one from a profile' {
+        Mock Write-LogWarn { }
+        [void](Resolve-Selection -Catalog $catalog -Config (Resolve-Config -Explicit @{ includeItems = 'zsh' }))
+        Should -Invoke Write-LogWarn -Times 1 -Exactly
+        Should -Invoke Write-LogWarn -Times 1 -Exactly -ParameterFilter { $Message -match "'zsh'.*toolsIn windows" }
+    }
+
+    It 'says nothing about an item that is also excluded' {
+        Mock Write-LogWarn { }
+        [void](Resolve-Selection -Catalog $catalog -Config (Resolve-Config -Explicit @{ includeItems = 'zsh'; excludeItems = 'zsh' }))
+        Should -Invoke Write-LogWarn -Times 0 -Exactly
+    }
+
+    It 'takes a config without toolsIn, as the app may build one' {
+        $config = [PSCustomObject]@{ profile = 'dev'; components = @(); skip = @(); includeItems = @(); excludeItems = @() }
+        (Resolve-Selection -Catalog $catalog -Config $config).Sides | ForEach-Object { $_.Side } | Should -Not -Contain 'wsl'
     }
 }
 
@@ -63,9 +98,20 @@ Describe 'Resolve-Config' {
     It 'rejects <json>' -ForEach @(
         @{ json = 'not json' }, @{ json = '[1]' }, @{ json = '{"wslVersion":3}' }, @{ json = '{"wslVersion":"two"}' }, @{ json = '{"devDrive":"DD"}' }
         @{ json = '{"distroName":"x --bad"}' }, @{ json = '{"projectsDir":"relative"}' }, @{ json = '{"schemaVersion":2}' }, @{ json = '{"profile":["dev"]}' }, @{ json = '{"profile":{"id":"dev"}}' }
+        @{ json = '{"toolsIn":"linux"}' }, @{ json = '{"toolsIn":"wsl","wslVersion":1}' }, @{ json = '{"linuxUser":"Sam"}' }, @{ json = '{"linuxUser":"root"}' }, @{ json = '{"linuxUser":"a;b"}' }
+        @{ json = '{"linuxUser":"-x"}' }, @{ json = '{"linuxUser":"abcdefghijklmnopqrstuvwxyzabcdefg"}' }
     ) {
         Write-TestFile $file $json
         { Resolve-Config -ConfigFile $file } | Should -Throw
+    }
+
+    It 'reads toolsIn and linuxUser, with Windows as the default' {
+        (Resolve-Config).toolsIn | Should -BeExactly 'windows'
+        Write-TestFile $file '{"toolsIn":"WSL","linuxUser":"sam_1-x"}'
+        $config = Resolve-Config -ConfigFile $file
+        $config.toolsIn | Should -BeExactly 'wsl'
+        $config.linuxUser | Should -BeExactly 'sam_1-x'
+        (Resolve-Config -ConfigFile $file -Explicit @{ toolsIn = 'windows' }).toolsIn | Should -BeExactly 'windows'
     }
 
     It 'rejects a missing file' { { Resolve-Config -ConfigFile (Join-Path $TestDrive 'nope.json') } | Should -Throw '*not found*' }

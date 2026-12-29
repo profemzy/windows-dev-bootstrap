@@ -38,6 +38,7 @@ function New-BootstrapContext {
         DevDriveRoot   = $driveRoot
         ToolsBin       = $toolsBin
         ProjectsDir    = $projects
+        LinuxItems     = @()
         BackupDir      = (Join-Path (Get-LocalAppData) "WinDevBootstrap\backups\$RunId")
         State          = @{ Results = (New-Object System.Collections.ArrayList); RebootRequired = $false }
     }
@@ -100,7 +101,7 @@ function Invoke-ComponentStep {
         foreach ($item in $Context.Items) {
             if ($reported -notcontains $item.id) { Complete-CatalogItem -Context $Context -Item $item -Status 'failed' -Message $problem }
         }
-        $failed = @($state.Results | Where-Object { $_.component -eq $component.id -and $_.status -eq 'failed' })
+        $failed = @($state.Results | Where-Object { $_.component -eq $component.id -and $_.side -eq 'windows' -and $_.status -eq 'failed' })
         if ($failed.Count -gt 0) {
             $status = 'failed'
             if (-not $message) { $message = "$($failed.Count) of $(@($Context.Items).Count) items failed." }
@@ -111,8 +112,14 @@ function Invoke-ComponentStep {
 }
 
 function Get-RunExitCode {
-    <# .SYNOPSIS 0, 2 (an item failed) or 3010 (restart required). A failure takes precedence. #>
-    param([Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Results, [bool]$RebootRequired)
+    <#
+    .SYNOPSIS
+        0, 2 (an item failed) or 3010 (restart required). A failure takes precedence.
+    .PARAMETER StepFailed
+        Something failed that is not an item of the plan, such as a tool that others need in Linux.
+    #>
+    param([Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Results, [bool]$RebootRequired, [bool]$StepFailed)
+    if ($StepFailed) { return 2 }
     if (@($Results | Where-Object { $_.status -eq 'failed' }).Count -gt 0) { return 2 }
     if ($RebootRequired) { return 3010 }
     return 0
@@ -139,16 +146,24 @@ function Write-RunSummary {
     Write-LogLine -Line ''
     Write-LogLine -Line '=== Summary ===' -Color White
     foreach ($status in $counts.Keys) { Write-LogLine -Line ('  {0,-16} {1}' -f $status, $counts[$status]) }
-    foreach ($entry in @($state.Results | Where-Object { $_.status -eq 'failed' })) { Write-LogError "$($entry.id): $($entry.message)" }
+    foreach ($entry in @($state.Results | Where-Object { $_.status -eq 'failed' })) {
+        $where = ''
+        if ($entry.side -eq 'wsl') { $where = ' (Linux)' }
+        Write-LogError "$($entry.id)${where}: $($entry.message)"
+    }
 
     $needsAdmin = @($state.Results | Where-Object { $_.status -eq 'needs-admin' } | ForEach-Object { $_.id })
     if ($needsAdmin.Count -gt 0) {
         Write-LogWarn "Run again as administrator to complete: $($needsAdmin -join ', ')"
     }
     if ($Context.DryRun) { Write-LogDryRun 'Nothing was changed.'; return }
-    $usable = @($state.Results | Where-Object { $_.status -in @('installed', 'updated') } | ForEach-Object { $_.id })
-    foreach ($item in @($Selection.Items | Where-Object { $_.auth -and $usable -contains $_.id })) {
-        Write-LogInfo "Next: sign in to $($item.name) with: $($item.auth.command)"
+    $usable = @($state.Results | Where-Object { $_.status -in @('installed', 'updated') })
+    foreach ($item in @($Selection.Items | Where-Object { $_.auth })) {
+        foreach ($entry in @($usable | Where-Object { $_.id -eq $item.id })) {
+            $where = ''
+            if ($entry.side -eq 'wsl') { $where = " in $($Context.Config.distroName)" }
+            Write-LogInfo "Next: sign in to $($item.name)$where with: $($item.auth.command)"
+        }
     }
     if ($usable.Count -gt 0) { Write-LogInfo 'Open a new terminal to pick up PATH and profile changes.' }
     if ($state.RebootRequired) { Write-LogWarn 'Restart Windows to finish.' }
@@ -176,17 +191,28 @@ function Invoke-BootstrapRun {
         $logPath = Join-Path $runDir 'run.log'
         $global:WinDevState.LogPath = $logPath
     }
+    $windowsIds = @($Selection.Sides | Where-Object { $_.Side -eq 'windows' } | ForEach-Object { $_.Id })
+    $linuxIds = @($Selection.Sides | Where-Object { $_.Side -eq 'wsl' } | ForEach-Object { $_.Id })
+    $Context | Add-Member -MemberType NoteProperty -Name 'LinuxItems' -Value $linuxIds -Force
+    $components = @($Selection.Components)
+    # With tools in Linux, a component may have nothing left on Windows, and is then not a step.
+    if ($Context.Config.toolsIn -eq 'wsl') {
+        $busy = @($Selection.Sides | Where-Object { $_.Side -eq 'windows' } | ForEach-Object { $_.Component })
+        $components = @($components | Where-Object { $busy -contains $_.id })
+    }
+    $stepIds = @($components | ForEach-Object { $_.id })
+    if ($linuxIds.Count -gt 0) { $stepIds += 'linux' }
     $global:WinDevState.EngineActive = $true
     try {
-        $planned = @($Selection.Items | ForEach-Object { [ordered]@{ id = $_.id; component = $_.component } })
+        $planned = @($Selection.Sides | ForEach-Object { [ordered]@{ id = $_.Id; component = $_.Component; side = $_.Side } })
         Write-GuiEvent -Type 'PLAN' -Payload ([ordered]@{
-                components = @($Selection.Components | ForEach-Object { $_.id }); items = $planned; mode = $Context.Mode; dryRun = $Context.DryRun
+                components = $stepIds; items = $planned; mode = $Context.Mode; dryRun = $Context.DryRun
             })
         $label = $Context.Mode
         if ($Context.DryRun) { $label += ', dry run' }
-        Write-LogInfo "WinDev Bootstrap ($label): $($planned.Count) items in $(@($Selection.Components).Count) components"
+        Write-LogInfo "WinDev Bootstrap ($label): $($planned.Count) items in $($stepIds.Count) steps"
         Write-LogInfo "Projects: $($Context.ProjectsDir)   Tools: $($Context.ToolsBin)   Architecture: $($Context.Architecture)"
-        if (-not $Context.IsAdmin -and @($Selection.Items | Where-Object { $_.requiresAdmin }).Count -gt 0) {
+        if (-not $Context.IsAdmin -and @($Selection.Items | Where-Object { $_.requiresAdmin -and $windowsIds -contains $_.id }).Count -gt 0) {
             Write-LogWarn 'Not running as administrator. Items that need it will be reported and left alone.'
         }
 
@@ -203,16 +229,21 @@ function Invoke-BootstrapRun {
 
         $index = 0
         $steps = @()
-        foreach ($component in $Selection.Components) {
+        foreach ($component in $components) {
             $index++
             $Context.Component = $component
-            $Context.Items = @($Selection.Items | Where-Object { $_.component -eq $component.id })
-            $status = Invoke-ComponentStep -Context $Context -Index $index -Total @($Selection.Components).Count
+            $Context.Items = @($Selection.Items | Where-Object { $_.component -eq $component.id -and $windowsIds -contains $_.id })
+            $status = Invoke-ComponentStep -Context $Context -Index $index -Total $stepIds.Count
             $steps += [ordered]@{ id = $component.id; status = $status }
+        }
+        $linuxStatus = ''
+        if ($linuxIds.Count -gt 0) {
+            $linuxStatus = Invoke-LinuxStep -Context $Context -Items @($Selection.Items | Where-Object { $linuxIds -contains $_.id }) -Index $stepIds.Count -Total $stepIds.Count
+            $steps += [ordered]@{ id = 'linux'; status = $linuxStatus }
         }
 
         $results = @($state.Results)
-        $exitCode = Get-RunExitCode -Results $results -RebootRequired $state.RebootRequired
+        $exitCode = Get-RunExitCode -Results $results -RebootRequired $state.RebootRequired -StepFailed ($linuxStatus -eq 'failed')
         $backupDir = $null
         if (-not $Context.DryRun -and (Test-Path -LiteralPath $Context.BackupDir)) { $backupDir = $Context.BackupDir }
         if ($reportPath) {
@@ -220,6 +251,7 @@ function Invoke-BootstrapRun {
                 schemaVersion = 1; startedAt = $started.ToString('o'); finishedAt = (Get-Date).ToUniversalTime().ToString('o')
                 mode = $Context.Mode; exitCode = $exitCode; rebootRequired = $state.RebootRequired; config = $Context.Config
                 counts = Get-StatusCount -Results $results; components = $steps; items = $results; logPath = $logPath; backupDir = $backupDir
+                changes = Get-RunChange -Context $Context; linux = $state['Linux']
             }
             [System.IO.File]::WriteAllText($reportPath, (ConvertTo-AsciiJson -InputObject $report))
         }
@@ -244,7 +276,10 @@ function Write-CatalogListing {
         foreach ($item in @($Catalog.items | Where-Object { $_.component -eq $component.id })) {
             $mark = ' '
             if ($item.default) { $mark = '*' }
-            Write-Host ('  {0} {1,-22} {2}' -f $mark, $item.id, $item.description)
+            $place = ''
+            if ($item.place -eq 'wsl-mode') { $place = ' (only with -ToolsIn wsl)' }
+            if ($item.place -eq 'windows-mode') { $place = ' (not with -ToolsIn wsl)' }
+            Write-Host ('  {0} {1,-22} {2}{3}' -f $mark, $item.id, $item.description, $place)
         }
     }
     Write-Host ''

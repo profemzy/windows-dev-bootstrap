@@ -34,7 +34,7 @@ impl Default for SetupConfig {
             dev_drive: "auto".into(),
             projects_dir: String::new(),
             wsl_version: 2,
-            distro_name: "Ubuntu".into(),
+            distro_name: "auto".into(),
             node_version: "lts".into(),
             python_version: "3.13".into(),
             git_user_name: String::new(),

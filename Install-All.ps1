@@ -31,10 +31,17 @@
     letter to use as the workspace.
 .PARAMETER ProjectsDir
     Where to create the projects folder. Default: Projects on the chosen drive, or in your profile.
+.PARAMETER ToolsIn
+    windows (default), or wsl to install command-line tools and terminal agents in Ubuntu under WSL 2. Apps with
+    windows stay on Windows.
+.PARAMETER LinuxUser
+    The name of the user to create in a new Linux distribution. Default: made from your Windows user name. An
+    existing distribution keeps its user.
 .PARAMETER WslVersion
     2 (default) or 1.
 .PARAMETER DistroName
-    The WSL distribution to install. Default: Ubuntu.
+    The WSL distribution to use. Default: auto, which uses the Ubuntu on this PC, asks when there are several, and
+    installs Ubuntu when there is none. Give a name to choose one yourself, or to install it.
 .PARAMETER NodeVersion
     Node.js version for mise. Default: lts.
 .PARAMETER PythonVersion
@@ -61,6 +68,8 @@
 .EXAMPLE
     .\Install-All.ps1 -Profile devops -IncludeItems aws-cli,azure-cli
 .EXAMPLE
+    .\Install-All.ps1 -Profile devops -ToolsIn wsl
+.EXAMPLE
     .\Install-All.ps1 -Components shelltools,git-clis -NonInteractive
 .EXAMPLE
     .\Install-All.ps1 -Mode update -ConfigFile .\my-pc.json
@@ -78,6 +87,8 @@ param(
     [string[]]$ExcludeItems,
     [string]$DevDrive,
     [string]$ProjectsDir,
+    [string]$ToolsIn,
+    [string]$LinuxUser,
     [int]$WslVersion,
     [string]$DistroName,
     [string]$NodeVersion,
@@ -132,11 +143,12 @@ try {
         $selection = Resolve-Selection -Catalog $catalog -Config $config
         if ($Mode -ne 'audit' -and -not $DryRun -and -not (Test-IsWindows)) { throw 'This tool changes Windows PCs only. Use -DryRun to preview it elsewhere.' }
         $context = New-BootstrapContext -RepoRoot $PSScriptRoot -Config $config -Mode $Mode -DryRun:$DryRun -NonInteractive:$NonInteractive
+        Select-RunDistro -Context $context -Selection $selection
 
         if ($Mode -eq 'audit') {
             $report = [ordered]@{
                 schemaVersion = 1
-                system        = Get-SystemReport
+                system        = Get-SystemReport -Config $config
                 items         = @(Get-ItemReport -Catalog $catalog -Context $context)
             }
             if ($Json) { Write-StdoutLine -Line (ConvertTo-AsciiJson -InputObject $report -Compress) } else { Write-AuditText -Report $report -Catalog $catalog }

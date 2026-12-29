@@ -1,0 +1,18 @@
+#!/bin/bash
+# getent, adduser, usermod, cloud-init and systemctl of the fake distribution, by the name it is started with.
+root="$FAKE_WSL"
+case "${0##*/}" in
+    getent)
+        [ $# -gt 1 ] || { cat "$root/etc/$1"; exit; }
+        grep "^$2:" "$root/etc/$1" ;;
+    adduser)
+        name="${!#}"
+        id=$(( $(cut -d: -f3 "$root/etc/passwd" | grep -E '^[1-9][0-9]{3}$' | sort -n | tail -1 || true) + 1 ))
+        [ "$id" -ge 1000 ] || id=1000
+        mkdir -p "$root/home/$name"
+        echo "$name:x:$id:$id::$root/home/$name:/bin/bash" >> "$root/etc/passwd"
+        echo "$name:x:$id:" >> "$root/etc/group" ;;
+    usermod) echo "$2 $3" >> "$root/groups" ;;
+    cloud-init) [ ! -e "$root/cloud-user" ] || { cat "$root/cloud-user" >> "$root/etc/passwd"; } ;;
+    systemctl) exit 0 ;;
+esac

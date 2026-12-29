@@ -91,12 +91,73 @@ Describe '11: WSL' {
     It 'applies WSL <version> when WSL was already on the PC' -ForEach @(@{ version = 1 }, @{ version = 2 }) {
         $script:package = $true; $script:feature = 1; $script:runsAs = $version
         $config = Get-DefaultConfig
+        $config['distroName'] = 'Ubuntu'
         $config['wslVersion'] = $version
         $status = Invoke-Mocked '11-Setup-DockerCli-WSL.ps1' 'wsl', 'wsl-distro' @{ Config = [PSCustomObject]$config }
         $status['wsl'] | Should -Be 'already-present'
         $status['wsl-distro'] | Should -Be 'installed'
         $changes = @($script:calls | Where-Object { $_ -match '--set-default|--install' })
         $changes | Should -Be @("--set-default-version $version", '--install --distribution Ubuntu --no-launch')
+    }
+
+    It 'waits for a distribution that Windows has not finished installing' {
+        $script:package = $true; $script:feature = 1
+        Mock Test-WslDistroUnfinished { $true }
+        (Invoke-Mocked '11-Setup-DockerCli-WSL.ps1' 'wsl-distro')['wsl-distro'] | Should -Be 'failed'
+        ($script:context.State.Results | Where-Object { $_.id -eq 'wsl-distro' }).message | Should -Match 'wsl --unregister Ubuntu'
+        $script:calls | Where-Object { $_ -match '--install' } | Should -BeNullOrEmpty
+    }
+
+    It 'prepares the user of a new distribution only with tools in Linux: <toolsIn>' -ForEach @(@{ toolsIn = 'windows' }, @{ toolsIn = 'wsl' }) {
+        $script:package = $true; $script:feature = 1
+        Mock Test-WslPolicyBlocked { $false }
+        Mock Copy-LinuxFile { '/var/lib/windev-bootstrap.12345678' }
+        Mock Remove-LinuxFile { }
+        Mock Initialize-LinuxSystem { 'sam' }
+        $config = Get-DefaultConfig
+        $config['distroName'] = 'Ubuntu'
+        $config['toolsIn'] = $toolsIn
+        (Invoke-Mocked '11-Setup-DockerCli-WSL.ps1' 'wsl-distro' @{ Config = [PSCustomObject]$config })['wsl-distro'] | Should -Be 'installed'
+        $times = 0
+        if ($toolsIn -eq 'wsl') { $times = 1 }
+        Should -Invoke Initialize-LinuxSystem -Times $times -Exactly
+        Should -Invoke Remove-LinuxFile -Times $times -Exactly
+        (Get-RunChange -Context $script:context).createdDistribution | Should -Be 'Ubuntu'
+    }
+
+    It 'installs nothing when a policy forbids WSL' {
+        Mock Test-WslPolicyBlocked { $true }
+        $status = Invoke-Mocked '11-Setup-DockerCli-WSL.ps1' 'wsl', 'wsl-distro'
+        $status['wsl'] | Should -Be 'failed'
+        Should -Invoke Enable-WindowsOptionalFeature -Times 0 -Exactly
+    }
+
+    It 'leaves an existing .wslconfig alone, and asks for mirrored networking only for the Chrome link' {
+        $saved = $env:USERPROFILE
+        $env:USERPROFILE = $TestDrive
+        $file = Join-Path $TestDrive '.wslconfig'
+        try {
+            Write-TestFile $file "[wsl2]`nmemory=8GB`n"
+            (Invoke-Mocked '11-Setup-DockerCli-WSL.ps1' 'wsl-config')['wsl-config'] | Should -Be 'already-present'
+            (Invoke-Mocked '11-Setup-DockerCli-WSL.ps1' 'wsl-config' @{ LinuxItems = @('chrome-link') })['wsl-config'] | Should -Be 'skipped'
+            Read-TextFile $file | Should -Be "[wsl2]`nmemory=8GB`n"
+            Write-TestFile $file "[wsl2]`nnetworkingMode = Mirrored`n"
+            (Invoke-Mocked '11-Setup-DockerCli-WSL.ps1' 'wsl-config' @{ LinuxItems = @('chrome-link') })['wsl-config'] | Should -Be 'already-present'
+        } finally { $env:USERPROFILE = $saved; Remove-Item $file -Force }
+    }
+
+    It 'installs the distribution again after an attempt that did not work, and records only a real one' {
+        $script:package = $true; $script:feature = 1; $script:failing = $true
+        Mock Invoke-Native -ParameterFilter { $ArgumentList -contains '--install' } {
+            if ($script:failing) { return [PSCustomObject]@{ ExitCode = 1; Output = 'No network.' } }
+            $script:distros = @('Ubuntu')
+            [PSCustomObject]@{ ExitCode = 0; Output = '' }
+        }
+        (Invoke-Mocked '11-Setup-DockerCli-WSL.ps1' 'wsl-distro')['wsl-distro'] | Should -Be 'failed'
+        (Get-RunChange -Context $script:context).createdDistribution | Should -BeNullOrEmpty
+        $script:failing = $false
+        (Invoke-Mocked '11-Setup-DockerCli-WSL.ps1' 'wsl-distro')['wsl-distro'] | Should -Be 'installed'
+        (Get-RunChange -Context $script:context).createdDistribution | Should -Be 'Ubuntu'
     }
 
     It 'fails when the new distribution ended up on the other WSL version' {
@@ -131,24 +192,38 @@ Describe 'Get-WslDistro' {
         Mock Test-Path { $true }
         Mock Get-RegistryValue { '{b}' }
         Mock Get-ChildItem {
-            foreach ($entry in @(@('{a}', 'Old', 7), @('{b}', 'New', 15))) {
-                $key = [PSCustomObject]@{ PSChildName = $entry[0]; Values = @{ DistributionName = $entry[1]; Flags = $entry[2]; Version = 2; State = 1 } }
+            foreach ($entry in @(@('{a}', 'Old', 7, ''), @('{b}', 'New', 15, 'ubuntu'))) {
+                $key = [PSCustomObject]@{ PSChildName = $entry[0]; Values = @{ DistributionName = $entry[1]; Flags = $entry[2]; Version = 2; State = 1; Flavor = $entry[3] } }
                 $key | Add-Member -MemberType ScriptMethod -Name GetValue -Value { param($name, $default) if ($this.Values.ContainsKey($name)) { $this.Values[$name] } else { $default } } -PassThru
             }
         }
         $found = @(Get-WslDistro)
         $found.Version | Should -Be @(1, 2)
         $found.IsDefault | Should -Be @($false, $true)
+        $found.IsUbuntu | Should -Be @($false, $true)
+    }
+}
+
+Describe 'Test-WslDistroUnfinished' {
+    It 'says <expected> for state <state> of <name>' -ForEach @(
+        @{ name = 'Ubuntu'; state = 3; expected = $true }, @{ name = 'Ubuntu'; state = 1; expected = $false }, @{ name = 'Other'; state = 3; expected = $false }
+    ) {
+        Mock Test-IsWindows { $true }
+        Mock Test-Path { $true }
+        $key = [PSCustomObject]@{ Values = @{ DistributionName = $name; State = $state } }
+        $key | Add-Member -MemberType ScriptMethod -Name GetValue -Value { param($Name, $Default) if ($this.Values.ContainsKey($Name)) { $this.Values[$Name] } else { $Default } }
+        Mock Get-ChildItem { $key }
+        Test-WslDistroUnfinished -Name 'Ubuntu' | Should -Be $expected
     }
 }
 
 Describe 'wsl.exe' {
     It 'is started only by code that first checks for the real one' {
         # Every function that starts it, with where its check is. Add to this list only after making sure.
-        $allowed = @('Get-WslInfo', 'Test-WslReady', 'Enable-Wsl', 'Install-Distro', 'Test-WslToolset', 'Install-WslToolset')
+        $allowed = @('Get-WslInfo', 'Test-WslReady', 'Enable-Wsl', 'Install-Distro', 'Test-WslToolset', 'Install-WslToolset', 'Test-WslDistroRunning', 'Get-WslVersion', 'Stop-WslDistro', 'Invoke-WslStream')
         foreach ($file in @(Get-ChildItem (Join-Path $RepoRoot 'lib'), (Join-Path $RepoRoot 'scripts') -Filter '*.ps1')) {
             $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$null)
-            $uses = $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'Invoke-Native' -and $node.Extent.Text -match 'wsl' }, $true)
+            $uses = $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -in @('Invoke-Native', 'Invoke-NativeStream') -and $node.Extent.Text -match 'wsl' }, $true)
             foreach ($use in $uses) {
                 $owner = $use.Parent
                 while ($null -ne $owner -and $owner -isnot [System.Management.Automation.Language.FunctionDefinitionAst]) { $owner = $owner.Parent }

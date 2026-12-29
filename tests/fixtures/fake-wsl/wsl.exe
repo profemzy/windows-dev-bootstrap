@@ -1,0 +1,31 @@
+#!/bin/bash
+# Stands in for wsl.exe on Linux, so that the real files are copied and run. FAKE_WSL is the root of the
+# "distribution": paths of ours are moved below it on the way in, and moved back on the way out.
+set -uo pipefail
+root="$FAKE_WSL"
+printf '%s\n' "$*" | tr '\n' ' ' >> "$root/calls"; echo >> "$root/calls"
+
+default_user() { sed -n 's/^default=//p' "$root/etc/wsl.conf" 2>/dev/null | tail -1; }
+
+case "$1" in
+    --list) if [ -e "$root/running" ]; then cat "$root/running"; exit 0; fi; echo "There are no running distributions."; exit 1 ;;
+    --terminate) rm -f "$root/running"; [ -z "$(default_user)" ] || default_user > "$root/default"; exit 0 ;;
+    --version) echo "WSL version: 3.0.5.0"; echo "Kernel version: 6.6.1.0"; exit 0 ;;
+esac
+[ "$1" = --distribution ] || { echo "unexpected: $*" >&2; exit 9; }
+distro="$2" user=""; shift 2
+if [ "$1" = --user ]; then user="$2"; shift 2; fi
+[ "$1 $2 $3" = "--cd / --exec" ] || { echo "unexpected: $*" >&2; exit 9; }
+shift 3
+[ ! -e "$root/broken" ] || { echo "Virtualization is not enabled on this machine." >&2; exit 255; }
+echo "$distro" > "$root/running"
+[ -n "$user" ] || user="$(cat "$root/default" 2>/dev/null)"
+case "$*" in
+    "id -un") echo "${user:-root}"; exit 0 ;;
+    "id -u") echo 0; exit 0 ;;
+    "test -d /run/systemd/system") [ -d "$root/run/systemd/system" ]; exit ;;
+esac
+export WINDEV_ROOT="$root" WINDEV_WAIT_SECONDS=2 PATH="$root/bin:$PATH"
+set -- "${@//\/var\/lib\/windev-bootstrap/$root/var/lib/windev-bootstrap}"
+"$@" | sed -u "s#$root##g"
+exit "${PIPESTATUS[0]}"

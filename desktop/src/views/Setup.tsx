@@ -2,6 +2,7 @@ import { useState, type ComponentType } from 'react';
 import { SETUP_STEPS, useApp, useCatalog, type SetupStep } from '../app-state';
 import { plural } from '../components/ui';
 import { validateOptions } from '../core/config';
+import { distroChoice } from '../core/distro';
 import { OptionsStep } from './setup/OptionsStep';
 import { ReviewStep, type ReviewProps } from './setup/ReviewStep';
 import { Proposal } from './setup/Proposal';
@@ -16,12 +17,12 @@ const STEPS: Record<SetupStep, { label: string; title: string; view: ComponentTy
 };
 
 export function Setup() {
-  const { step, go, config, run, startRun, restart, assistant } = useApp();
+  const { step, go, audit, config, run, startRun, restart, assistant } = useApp();
   const [unattended, setUnattended] = useState(false);
   const { selection } = useCatalog();
   const { title, view: View } = STEPS[step];
   const at = SETUP_STEPS.indexOf(step);
-  const invalid = Object.keys(validateOptions(config)).length > 0;
+  const invalid = Object.keys(validateOptions(config)).length > 0 || distroChoice(audit, config, selection).problem !== null;
   const blocked = selection.items.length === 0 || (invalid && (step === 'options' || step === 'review'));
   const running = run.phase === 'running';
   const start = (dryRun: boolean) => void startRun(config, { mode: 'install', dryRun, unattended });

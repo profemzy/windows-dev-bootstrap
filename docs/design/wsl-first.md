@@ -527,6 +527,35 @@ Three rules to add later:
 - Words such as "WinForms", ".NET Framework" or "Active Directory" make the app ask our own question about Windows mode.
   This belongs with the existing `unclear` topics.
 
+## Goal, limits, rollback and signals
+
+**Goal.** A fresh or existing Windows PC gets a working Linux tool set from one app, with nothing lost and every result verified.
+
+**Not goals.** Removing Windows tools by itself, moving code or sign-ins, supporting distributions without `apt`, choosing a side per tool, and controlling the Windows desktop.
+
+**Blast radius.** One user on one PC.
+The parts that can hurt are the Linux user, `/etc/wsl.conf`, `.wslconfig` and Docker.
+Each is only touched as `ARCHITECTURE.md` says, and backed up first.
+
+**Prove it before widening it.**
+The first test on a real PC uses a few items only: a new Ubuntu, its user, `git`, `jq` and `node`.
+The desktop app is not changed until that test passes on the owner's PC.
+
+| State | Signal |
+|---|---|
+| Healthy | Exit code 0, every Linux item verified, a second run changes nothing, an audit agrees |
+| Degraded | Exit code 2. The report names each failed or skipped item and why, and the rest work |
+| Failed | Exit code 1, or the Linux step could not start. The log holds the exact `wsl.exe` command and its error |
+
+**Recovery is running it again.** It is proven when a run that was stopped halfway ends healthy the second time.
+
+**Rollback.**
+
+- Windows mode stays, and the Windows tools are still there, so going back is choosing `toolsIn: "windows"`.
+- Changed files are restored from the run's backup folder.
+- A distribution that the engine created can be removed by the user. The engine never removes one.
+- Windows copies are removed last, by the user, and `winget-before.json` brings them back.
+
 ## 11. Phases
 
 Sizes compare phases with each other: S is under 400 lines, M up to 1,200, L up to 2,500, with tests.
@@ -576,6 +605,9 @@ They are my judgement.
 - Whether Docker's stalls in mirrored mode hit normal use, and whether Windows' new administrator protection matters here.
 
 ## 13. The Linux side: ubuntu-dev-bootstrap
+
+The binding contract is now "Tools in Linux" in `docs/ARCHITECTURE.md`.
+It is simpler than sections 10 and 13: one `place` field in the catalog, and no `placement` in the setup file.
 
 The owner already has https://github.com/profemzy/ubuntu-dev-bootstrap (MIT, Bash, Ubuntu 24.04 and later, WSL aware).
 It becomes the Linux installer.

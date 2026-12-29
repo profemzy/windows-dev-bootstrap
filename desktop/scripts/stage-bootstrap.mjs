@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOTS = ['Install-All.ps1', 'lib', 'scripts', 'config'];
 const EXPECTED = [
   /^Install-All\.ps1$/,
-  /^lib\/[\w-]+\.ps1$/,
+  /^lib\/[\w-]+\.(?:ps1|sh)$/,
   /^scripts\/\d\d-[\w-]+\.ps1$/,
   /^config\/catalog\.json$/,
   /^config\/starship\.toml$/,

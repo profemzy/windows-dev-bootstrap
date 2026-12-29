@@ -1,8 +1,9 @@
 import { FolderOpen } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useApp, useCatalog } from '../../app-state';
 import { Field } from '../../components/ui';
 import { validateOptions, type SetupConfig } from '../../core/config';
+import { distroChoice } from '../../core/distro';
 
 type TextField = 'projectsDir' | 'distroName' | 'nodeVersion' | 'pythonVersion' | 'gitUserName' | 'gitUserEmail' | 'bundlePath';
 
@@ -27,6 +28,17 @@ export function OptionsStep() {
   const devDrive = drives.find((d) => d.isDevDrive);
   const letters = [...new Set([...drives.map((d) => d.letter), ...(config.devDrive.length === 1 ? [config.devDrive] : [])])];
   const automatic = devDrive ? `Automatic (Dev Drive ${devDrive.letter}:)` : audit ? 'Automatic (no Dev Drive found)' : 'Automatic';
+
+  const [naming, setNaming] = useState(false);
+  const distro = distroChoice(audit, config, selection);
+  const custom = naming || (distro.value !== 'auto' && !distro.installed.some((d) => d.name === distro.value));
+  const found = distro.candidates[0]?.name;
+  const automaticDistro = distro.problem ? 'Choose one' : found ? `Automatic (${found})` : audit ? 'Automatic (installs Ubuntu)' : 'Automatic';
+  const distroHint = custom
+    ? undefined
+    : found || distro.value !== 'auto'
+      ? 'What is already in it stays.'
+      : 'Uses the Ubuntu on this PC, or installs one.';
 
   return (
     <div className="stack stack--loose">
@@ -90,14 +102,31 @@ export function OptionsStep() {
 
       {(selection.has('wsl') || selection.has('wsl-distro')) && (
         <Section title="Linux on Windows">
-          <Field label="Linux distribution" error={errors.distroName} hint="Ubuntu is the latest LTS release. For another, use a name that 'wsl --list --online' shows, such as Ubuntu-24.04.">
-            <input {...text('distroName')} list="distros" />
+          <Field label="Linux distribution" error={distro.problem ?? undefined} hint={distroHint}>
+            <select
+              className="input"
+              value={custom ? 'custom' : distro.value}
+              onChange={(e) => {
+                setNaming(e.target.value === 'custom');
+                set({ distroName: e.target.value === 'custom' ? '' : e.target.value });
+              }}
+            >
+              <option value="auto">{automaticDistro}</option>
+              {distro.installed.map((d) => (
+                <option key={d.name} value={d.name}>
+                  {d.name}
+                  {d.isDefault ? ' (default)' : ''}
+                  {d.version === 1 ? ', WSL 1' : ''}
+                </option>
+              ))}
+              <option value="custom">Install another one</option>
+            </select>
           </Field>
-          <datalist id="distros">
-            <option value="Ubuntu" />
-            <option value="Debian" />
-            <option value="kali-linux" />
-          </datalist>
+          {custom && (
+            <Field label="Name of the distribution" error={errors.distroName} hint="A name that 'wsl --list --online' shows, such as Ubuntu-24.04 or Debian.">
+              <input {...text('distroName')} />
+            </Field>
+          )}
           <Field label="WSL version" hint="Version 1 is only for PCs without virtualization.">
             <select className="input" value={config.wslVersion} onChange={(e) => set({ wslVersion: e.target.value === '1' ? 1 : 2 })}>
               <option value={2}>2</option>
