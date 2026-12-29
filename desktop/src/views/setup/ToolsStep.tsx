@@ -148,8 +148,8 @@ function ComponentItems({ component, items }: { component: CatalogComponent; ite
 
   return (
     <section className="stack">
-      <div className="row row--between" style={{ alignItems: 'flex-start' }}>
-        <div>
+      <div className="row row--between row--wrap" style={{ alignItems: 'flex-start' }}>
+        <div style={{ flex: '1 1 200px' }}>
           <h2>{component.name}</h2>
           <p className="muted">{component.description}</p>
         </div>

@@ -21,6 +21,7 @@
         "center": true,
         "preventOverflow": true,
         "resizable": true,
+        "zoomHotkeysEnabled": true,
         "windowEffects": {
           "effects": [
             "mica"

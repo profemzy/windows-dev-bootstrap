@@ -34,6 +34,9 @@ export function Settings() {
                 <option value="dark">Dark</option>
               </select>
             </Field>
+            <p className="muted" style={{ marginTop: 12 }}>
+              Press <strong>Ctrl +</strong> or <strong>Ctrl -</strong> to make everything larger or smaller, and <strong>Ctrl 0</strong> to go back.
+            </p>
           </div>
         </section>
         <section className="stack stack--tight">

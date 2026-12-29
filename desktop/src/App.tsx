@@ -56,6 +56,7 @@ export function App() {
             type="button"
             className={`nav__link ${target === 'settings' ? 'nav__link--last' : ''}`}
             aria-current={route === target ? 'page' : undefined}
+            title={label}
             onClick={() => go(target)}
           >
             <Icon size={16} aria-hidden />

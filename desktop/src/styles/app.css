@@ -416,7 +416,7 @@ dialog::backdrop { background: #0000004d; }
 /* Home */
 
 .hero { display: flex; align-items: center; gap: 24px; padding: 24px; }
-.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; align-items: start; }
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 24px; align-items: start; }
 
 /* Setup */
 
@@ -529,6 +529,15 @@ summary:hover { text-decoration: underline; }
   .page__notice { padding-inline: 20px; }
   .picker { grid-template-columns: 180px minmax(0, 1fr); gap: 16px; }
   .form { grid-template-columns: 1fr; }
+}
+
+/* The window is never this narrow by itself, only when the page is zoomed. */
+@media (max-width: 720px) {
+  .shell { grid-template-columns: 56px minmax(0, 1fr); }
+  .nav__brand { font-size: 0; }
+  .nav__link .small { display: none; }
+  .nav__link .grow { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .picker { grid-template-columns: 150px minmax(0, 1fr); }
 }
 
 /* Windows contrast themes drop backgrounds and shadows, which is how selected things are shown elsewhere. */
