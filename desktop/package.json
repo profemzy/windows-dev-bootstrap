@@ -1,7 +1,7 @@
 {
   "name": "windev-bootstrap-desktop",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.0.1",
   "license": "MIT",
   "type": "module",
   "description": "WinDev Bootstrap desktop app: set up a Windows PC for development, DevOps and SRE work",
