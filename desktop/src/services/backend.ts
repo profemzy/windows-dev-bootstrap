@@ -1,3 +1,4 @@
+import type { ToolsIn } from '../core/catalog';
 import type { RunOptions } from '../core/command';
 import type { SetupConfig } from '../core/config';
 import type { RunEvent } from '../core/run';
@@ -52,9 +53,16 @@ export interface AgentsOverview {
 
 /** What may run in a terminal. The commands themselves are looked up in Rust. */
 export type TerminalAction =
-  | { kind: 'signIn'; itemId: string; values: Record<string, string> }
+  | { kind: 'signIn'; itemId: string; values: Record<string, string>; distro?: string }
   | { kind: 'createSshKey'; comment: string }
-  | { kind: 'openDistro'; name: string };
+  | { kind: 'openDistro'; name: string }
+  | { kind: 'setLinuxPassword'; distro: string; user: string };
+
+/** What a check of this PC looks at. With tools in Linux, it starts the distribution. */
+export interface AuditTarget {
+  toolsIn: ToolsIn;
+  distroName: string;
+}
 
 /** Everything the app can ask of the system. Implemented by the desktop app and by the browser preview. */
 export interface Backend {
@@ -67,7 +75,7 @@ export interface Backend {
   loadCatalog(): Promise<Source>;
   chooseScriptFolder(): Promise<Source | null>;
   useBuiltInScripts(): Promise<Source>;
-  audit(): Promise<unknown>;
+  audit(target: AuditTarget): Promise<unknown>;
 
   startRun(config: SetupConfig, options: RunOptions): Promise<void>;
   /** Replays the current or last run, then follows it. */

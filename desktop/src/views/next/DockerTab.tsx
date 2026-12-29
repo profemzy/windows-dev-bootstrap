@@ -5,7 +5,7 @@ import { Bar, Confirm, Field } from '../../components/ui';
 import { useLoad } from './useLoad';
 
 export function DockerTab() {
-  const { backend, attempt, go } = useApp();
+  const { backend, attempt, go, config } = useApp();
   const { data: contexts, error, loading, reload } = useLoad(backend.dockerContexts);
   const [removing, setRemoving] = useState<string | null>(null);
 
@@ -27,7 +27,7 @@ export function DockerTab() {
     return (
       <Bar
         tone="info"
-        title="Docker is not installed"
+        title={config.toolsIn === 'wsl' ? 'There is no Docker command in Windows' : 'Docker is not installed'}
         actions={
           <>
             <button type="button" className="btn" onClick={() => go('setup', 'tools')}>
@@ -39,7 +39,9 @@ export function DockerTab() {
           </>
         }
       >
-        Add a container engine or the Docker command under Containers &amp; WSL.
+        {config.toolsIn === 'wsl'
+          ? 'This page is about Docker in Windows. Docker Engine in Linux does not need it: open Linux and use the docker command there.'
+          : 'Add a container engine or the Docker command under Containers & WSL.'}
       </Bar>
     );
   }

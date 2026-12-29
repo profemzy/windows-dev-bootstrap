@@ -1,9 +1,18 @@
 /** What a run looks like, built only from the engine's events. */
+import type { ToolsIn } from './catalog';
 
 export interface PlannedItem {
   id: string;
   component: string;
+  side: ToolsIn;
 }
+
+/** The step in which the Linux installer handles every item in Linux. */
+export const LINUX_STEP = 'linux';
+
+/** An item can be on both sides, so its id alone does not identify it. */
+export const itemKey = ({ id, side }: { id: string; side: ToolsIn }) => (side === 'wsl' ? `${id}@linux` : id);
+export const stepOf = ({ component, side }: PlannedItem) => (side === 'wsl' ? LINUX_STEP : component);
 
 export interface Summary {
   exitCode: number;
@@ -21,8 +30,8 @@ export type RunEvent =
   | { type: 'plan'; components: string[]; items: PlannedItem[]; mode: string; dryRun: boolean }
   | { type: 'stepStart'; id: string; name: string; index: number; total: number }
   | { type: 'stepDone'; id: string; status: string; message: string | null }
-  | { type: 'itemStart'; id: string; component: string }
-  | { type: 'itemDone'; id: string; component: string; status: string; message: string | null }
+  | ({ type: 'itemStart' } & PlannedItem)
+  | ({ type: 'itemDone'; status: string; message: string | null } & PlannedItem)
   | { type: 'prompt'; promptId: string; prompt: string; defaultYes: boolean }
   | { type: 'promptAnswered'; promptId: string; accepted: boolean }
   | ({ type: 'summary' } & Summary)
@@ -42,9 +51,7 @@ export type ItemStatus =
   | 'failed'
   | 'not-run';
 
-export interface RunItem {
-  id: string;
-  component: string;
+export interface RunItem extends PlannedItem {
   status: ItemStatus;
   message: string | null;
 }
@@ -88,6 +95,8 @@ export const NO_RUN: RunState = {
   result: null,
 };
 
+const stepKey = (step: RunStep) => step.id;
+
 const FINAL: ReadonlySet<string> = new Set<ItemStatus>([
   'installed',
   'updated',
@@ -116,22 +125,22 @@ function apply(state: RunState, event: RunEvent): RunState {
         items: event.items.map((i) => ({ ...i, status: 'waiting', message: null })),
       };
     case 'stepStart':
-      return { ...state, steps: put(state.steps, { id: event.id, name: event.name, status: 'running', message: null }) };
+      return { ...state, steps: put(state.steps, { id: event.id, name: event.name, status: 'running', message: null }, stepKey) };
     case 'stepDone': {
       const status = event.status === 'failed' || event.status === 'skipped' ? event.status : 'done';
       const name = state.steps.find((s) => s.id === event.id)?.name ?? null;
       return {
         ...state,
         prompt: null,
-        steps: put(state.steps, { id: event.id, name, status, message: event.message }),
-        items: close(state.items, (i) => i.component === event.id),
+        steps: put(state.steps, { id: event.id, name, status, message: event.message }, stepKey),
+        items: close(state.items, (i) => stepOf(i) === event.id),
       };
     }
     case 'itemStart':
-      return { ...state, items: put(state.items, { id: event.id, component: event.component, status: 'running', message: null }) };
+      return { ...state, items: put(state.items, { id: event.id, component: event.component, side: event.side, status: 'running', message: null }, itemKey) };
     case 'itemDone': {
       const status = (FINAL.has(event.status) ? event.status : 'failed') as ItemStatus;
-      return { ...state, items: put(state.items, { id: event.id, component: event.component, status, message: event.message }) };
+      return { ...state, items: put(state.items, { id: event.id, component: event.component, side: event.side, status, message: event.message }, itemKey) };
     }
     case 'prompt':
       return { ...state, prompt: { id: event.promptId, text: event.prompt, defaultYes: event.defaultYes } };
@@ -157,9 +166,9 @@ function apply(state: RunState, event: RunEvent): RunState {
   }
 }
 
-/** Replaces the entry with the same id, or adds it if the plan did not mention it. */
-function put<T extends { id: string }>(list: T[], entry: T): T[] {
-  const at = list.findIndex((e) => e.id === entry.id);
+/** Replaces the entry with the same key, or adds it if the plan did not mention it. */
+function put<T>(list: T[], entry: T, key: (entry: T) => string): T[] {
+  const at = list.findIndex((e) => key(e) === key(entry));
   if (at < 0) return [...list, entry];
   const next = [...list];
   next[at] = entry;
@@ -278,12 +287,12 @@ export function nextStep(state: RunState, { restart, isAdmin, otherUser }: Situa
 }
 
 /** Why items were skipped. Many share a reason, so each is given once. */
-export function skipReasons(state: RunState): { reason: string; ids: string[] }[] {
-  const byReason = new Map<string, string[]>();
-  for (const { id, status, message } of state.items) {
-    if (status !== 'skipped') continue;
-    const reason = message ?? 'No reason was given.';
-    byReason.set(reason, [...(byReason.get(reason) ?? []), id]);
+export function skipReasons(state: RunState): { reason: string; items: RunItem[] }[] {
+  const byReason = new Map<string, RunItem[]>();
+  for (const item of state.items) {
+    if (item.status !== 'skipped') continue;
+    const reason = item.message ?? 'No reason was given.';
+    byReason.set(reason, [...(byReason.get(reason) ?? []), item]);
   }
-  return [...byReason].map(([reason, ids]) => ({ reason, ids }));
+  return [...byReason].map(([reason, list]) => ({ reason, items: list }));
 }

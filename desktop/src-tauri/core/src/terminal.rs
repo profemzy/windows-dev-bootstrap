@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::Command;
 
-use crate::config::validate_name;
+use crate::config::{validate_linux_user, validate_name};
 use crate::env::find_program;
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -24,6 +24,9 @@ pub enum Action {
         item_id: String,
         #[serde(default)]
         values: BTreeMap<String, String>,
+        /// The distribution that has the tool. Without one, it is on Windows.
+        #[serde(default)]
+        distro: Option<String>,
     },
     CreateSshKey {
         comment: String,
@@ -31,18 +34,31 @@ pub enum Action {
     OpenDistro {
         name: String,
     },
+    /// `passwd` asks for the password itself, so this app never sees it.
+    SetLinuxPassword {
+        distro: String,
+        user: String,
+    },
 }
 
 /// The command an action stands for.
 pub fn resolve(action: &Action, catalog: &Value) -> crate::Result<String> {
     match action {
-        Action::SignIn { item_id, values } => {
+        Action::SignIn {
+            item_id,
+            values,
+            distro,
+        } => {
             let command = catalog["items"]
                 .as_array()
                 .and_then(|items| items.iter().find(|i| i["id"] == item_id.as_str()))
                 .and_then(|item| item["auth"]["command"].as_str())
                 .ok_or("This tool has no sign-in step.")?;
-            fill(command, values)
+            let command = fill(command, values)?;
+            match distro {
+                Some(distro) => in_linux(distro, &command),
+                None => Ok(command),
+            }
         }
         Action::CreateSshKey { comment } => {
             let ok = !comment.is_empty()
@@ -61,7 +77,26 @@ pub fn resolve(action: &Action, catalog: &Value) -> crate::Result<String> {
             // Quoted, because PowerShell 7.6 and later turn a bare ~ into the Windows user folder.
             Ok(format!("wsl.exe --distribution {name} --cd '~'"))
         }
+        Action::SetLinuxPassword { distro, user } => {
+            validate_name("Linux distribution", distro)?;
+            validate_linux_user(user)?;
+            Ok(format!(
+                "wsl.exe --distribution {distro} --user root --exec passwd {user}"
+            ))
+        }
     }
+}
+
+/// Through a login shell that reads `.bashrc`, because tools in Linux are put on the PATH there.
+fn in_linux(distro: &str, command: &str) -> crate::Result<String> {
+    validate_name("Linux distribution", distro)?;
+    // The command is one argument that passes through two shells, so it must not end its own quotes.
+    if command.contains(['\'', '"', '\\', '$', '`']) {
+        return Err("This sign-in step is not set up correctly.".into());
+    }
+    Ok(format!(
+        "wsl.exe --distribution {distro} --cd '~' --exec bash -lic '{command}'"
+    ))
 }
 
 fn fill(command: &str, values: &BTreeMap<String, String>) -> crate::Result<String> {
@@ -160,6 +195,7 @@ mod tests {
             &Action::SignIn {
                 item_id: id.into(),
                 values,
+                distro: None,
             },
             &catalog,
         )
@@ -181,6 +217,46 @@ mod tests {
             ("argocd", "$(x)"),
         ] {
             assert!(sign_in(id, &[("server", value)]).is_err(), "{id} {value}");
+        }
+    }
+
+    #[test]
+    fn signs_in_where_the_tool_is() {
+        let run = |distro: &str, command: &str| {
+            resolve(
+                &Action::SignIn {
+                    item_id: "x".into(),
+                    values: BTreeMap::from([("server".into(), "cd.example.com".into())]),
+                    distro: Some(distro.into()),
+                },
+                &json!({"items":[{"id":"x","auth":{"command":command}}]}),
+            )
+        };
+        assert_eq!(
+            run("work", "argocd login <server>").unwrap(),
+            "wsl.exe --distribution work --cd '~' --exec bash -lic 'argocd login cd.example.com'"
+        );
+        assert!(run("work --user root", "gh auth login").is_err());
+        assert!(run("work", "gh 'x'").is_err());
+    }
+
+    #[test]
+    fn sets_a_password_only_for_a_normal_user() {
+        let run = |distro: &str, user: &str| {
+            resolve(
+                &Action::SetLinuxPassword {
+                    distro: distro.into(),
+                    user: user.into(),
+                },
+                &json!({}),
+            )
+        };
+        assert_eq!(
+            run("work", "sam").unwrap(),
+            "wsl.exe --distribution work --user root --exec passwd sam"
+        );
+        for (distro, user) in [("work", "root"), ("work", "--delete"), ("a b", "sam")] {
+            assert!(run(distro, user).is_err(), "{distro} {user}");
         }
     }
 

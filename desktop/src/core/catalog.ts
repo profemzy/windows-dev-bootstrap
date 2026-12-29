@@ -28,6 +28,8 @@ export interface CatalogItem {
   /** Where it can live. "Tools in Linux" in docs/ARCHITECTURE.md explains the values. */
   place?: string | null;
   wslRequires?: string[] | null;
+  /** In a loaded catalog: where this mode puts the item. Never empty. */
+  sides: ToolsIn[];
   auth?: { command: string; description?: string } | null;
 }
 
@@ -78,7 +80,7 @@ export function loadCatalog(raw: unknown, toolsIn: ToolsIn = 'windows'): Catalog
   const components = [...file.components].sort((a, b) => a.order - b.order);
   const items = file.items.flatMap((item) => {
     const sides = itemSides(item, toolsIn);
-    return sides.length > 0 ? [{ ...item, requires: requirements(item, sides) }] : [];
+    return sides.length > 0 ? [{ ...item, sides, requires: requirements(item, sides) }] : [];
   });
   const item = new Map(items.map((i) => [i.id, i]));
   const elsewhere = new Set(file.items.map((i) => i.id).filter((id) => !item.has(id)));
@@ -90,6 +92,13 @@ export function loadCatalog(raw: unknown, toolsIn: ToolsIn = 'windows'): Catalog
     component: new Map(components.map((c) => [c.id, c])),
     elsewhere,
   };
+}
+
+/** One for each place where tools can go. The two offer different items. */
+export type Catalogs = Readonly<Record<ToolsIn, Catalog>>;
+
+export function loadCatalogs(raw: unknown): Catalogs {
+  return { windows: loadCatalog(raw), wsl: loadCatalog(raw, 'wsl') };
 }
 
 export function itemName(catalog: Catalog, id: string): string {

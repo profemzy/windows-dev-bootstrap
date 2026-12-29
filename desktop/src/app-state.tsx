@@ -1,9 +1,10 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { isOtherUser, readAudit, type Audit } from './core/audit';
-import { loadCatalog, type Catalog } from './core/catalog';
+import { isOtherUser, readAudit, withoutLinux, type Audit } from './core/audit';
+import { loadCatalogs, type Catalog, type Catalogs, type ToolsIn } from './core/catalog';
 import type { Proposal } from './core/assistant/proposal';
 import type { RunOptions } from './core/command';
-import { DEFAULT_CONFIG, normalise, restoreSetup, type SetupConfig } from './core/config';
+import { DEFAULT_CONFIG, moveTools, normalise, restoreSetup, type SetupConfig } from './core/config';
+import { auditTarget } from './core/distro';
 import { LogStore } from './core/logs';
 import { afterRun, restorePending, stillPending, type Boot, type PendingRestart } from './core/restart';
 import { NO_RUN, reduceRun, type RunState } from './core/run';
@@ -52,10 +53,13 @@ export interface App {
   source: Source;
   setSource: (source: Source) => void;
   /** Null when the setup scripts are missing or damaged. */
+  catalogs: Catalogs | null;
+  /** The one for where the tools go now. */
   catalog: Catalog | null;
 
   config: SetupConfig;
   setConfig: (update: (config: SetupConfig) => SetupConfig) => void;
+  setToolsIn: (toolsIn: ToolsIn) => void;
   selection: Selection | null;
 
   assistant: Assistant;
@@ -97,20 +101,20 @@ export function useApp(): App {
 }
 
 /** For pages that are only shown when the catalog is loaded. */
-export function useCatalog(): { catalog: Catalog; selection: Selection } {
-  const { catalog, selection } = useApp();
-  if (!catalog || !selection) throw new Error('The catalog is not loaded');
-  return { catalog, selection };
+export function useCatalog(): { catalog: Catalog; catalogs: Catalogs; selection: Selection } {
+  const { catalog, catalogs, selection } = useApp();
+  if (!catalog || !catalogs || !selection) throw new Error('The catalog is not loaded');
+  return { catalog, catalogs, selection };
 }
 
 export const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-function tryCatalog(source: Source): { catalog: Catalog | null; error: string | null } {
-  if (!source.catalog) return { catalog: null, error: source.error };
+function tryCatalogs(source: Source): { catalogs: Catalogs | null; error: string | null } {
+  if (!source.catalog) return { catalogs: null, error: source.error };
   try {
-    return { catalog: loadCatalog(source.catalog), error: null };
+    return { catalogs: loadCatalogs(source.catalog), error: null };
   } catch (e) {
-    return { catalog: null, error: errorText(e) };
+    return { catalogs: null, error: errorText(e) };
   }
 }
 
@@ -120,9 +124,9 @@ interface Restored {
   dropped: string[];
 }
 
-function restoreDraft(raw: unknown, catalog: Catalog | null, resumed: boolean, boot: Boot): Restored {
+function restoreDraft(raw: unknown, catalogs: Catalogs | null, resumed: boolean, boot: Boot): Restored {
   const saved = (typeof raw === 'object' && raw !== null ? raw : {}) as Partial<Draft>;
-  const { config, dropped } = catalog ? restoreSetup(saved.config, catalog) : { config: { ...DEFAULT_CONFIG }, dropped: [] };
+  const { config, dropped } = catalogs ? restoreSetup(saved.config, catalogs) : { config: { ...DEFAULT_CONFIG }, dropped: [] };
   const restart = restorePending(saved.restart, boot);
   const step = SETUP_STEPS.find((s) => s === saved.step) ?? 'role';
   const draft: Draft = resumed ? { config, route: 'setup', step, restart } : { config, route: 'home', step: 'role', restart };
@@ -138,7 +142,7 @@ interface ProviderProps {
 
 export function AppProvider({ backend, startup, source: firstSource, children }: ProviderProps) {
   const [source, setSourceState] = useState(firstSource);
-  const { catalog, error: catalogError } = useMemo(() => tryCatalog(source), [source]);
+  const { catalogs, error: catalogError } = useMemo(() => tryCatalogs(source), [source]);
 
   const [launched] = useState(() => Date.now());
   /** Windows' uptime now. */
@@ -146,7 +150,7 @@ export function AppProvider({ backend, startup, source: firstSource, children }:
     const now = Date.now();
     return { now, uptimeMs: startup.uptimeMs + (now - launched) };
   }, [startup, launched]);
-  const [restored] = useState(() => restoreDraft(startup.draft, catalog, startup.resumed, boot()));
+  const [restored] = useState(() => restoreDraft(startup.draft, catalogs, startup.resumed, boot()));
   const [draft, setDraft] = useState(restored.draft);
   const [assistant, setAssistantState] = useState<Assistant>({ description: '', open: null, undo: null });
   const [audit, setAudit] = useState<Audit | null>(null);
@@ -181,13 +185,19 @@ export function AppProvider({ backend, startup, source: firstSource, children }:
     [notify],
   );
 
-  // Only the newest check counts: an older one may describe the PC before an install.
+  const { config, route, step } = draft;
+  const catalog = catalogs?.[config.toolsIn] ?? null;
+  const selection = useMemo(() => (catalog ? resolveSelection(catalog, config) : null), [catalog, config]);
+
+  // Only the newest check counts: an older one may describe the PC before an install, or another distribution.
   const auditRun = useRef(0);
+  const [target, setTarget] = useState(() => auditTarget(config) ?? { toolsIn: config.toolsIn, distroName: 'auto' });
+  const latest = useRef(target);
   const refreshAudit = useCallback(async () => {
     const id = (auditRun.current += 1);
     setAuditing(true);
     try {
-      const result = readAudit(await backend.audit());
+      const result = readAudit(await backend.audit(latest.current));
       if (id !== auditRun.current) return;
       setAudit(result);
       setAuditError(null);
@@ -201,8 +211,24 @@ export function AppProvider({ backend, startup, source: firstSource, children }:
   }, [backend]);
 
   useEffect(() => {
-    if (catalog) void refreshAudit();
-  }, [catalog, refreshAudit]);
+    latest.current = target;
+    if (catalogs) void refreshAudit();
+  }, [catalogs, target, refreshAudit]);
+
+  // The tools go somewhere else. What was found in the last distribution says nothing about the new one.
+  useEffect(() => {
+    const next = auditTarget(config);
+    if (!next || (next.toolsIn === target.toolsIn && next.distroName === target.distroName)) return;
+    // A name is typed letter by letter, and each check can start a distribution.
+    const timer = setTimeout(
+      () => {
+        setAudit((a) => a && withoutLinux(a));
+        setTarget(next);
+      },
+      next.toolsIn === target.toolsIn ? 600 : 0,
+    );
+    return () => clearTimeout(timer);
+  }, [config, target]);
 
   useEffect(() => {
     let current = true;
@@ -243,9 +269,6 @@ export function AppProvider({ backend, startup, source: firstSource, children }:
     return () => clearTimeout(timer);
   }, [backend, draft]);
 
-  const { config, route, step } = draft;
-  const selection = useMemo(() => (catalog ? resolveSelection(catalog, config) : null), [catalog, config]);
-
   const restart = useMemo(() => stillPending(draft.restart, selection?.items ?? []), [draft.restart, selection]);
 
   const go = useCallback<App['go']>((nextRoute, nextStep) => {
@@ -257,10 +280,10 @@ export function AppProvider({ backend, startup, source: firstSource, children }:
     startup,
     source: catalogError ? { ...source, error: catalogError } : source,
     setSource: (next) => {
-      const { catalog: nextCatalog } = tryCatalog(next);
+      const { catalogs: nextCatalogs } = tryCatalogs(next);
       // A folder that does not work must not cost the user their choices.
-      if (nextCatalog) {
-        const { config: kept, dropped } = restoreSetup(config, nextCatalog);
+      if (nextCatalogs) {
+        const { config: kept, dropped } = restoreSetup(config, nextCatalogs);
         setDraft((d) => ({ ...d, config: kept }));
         // The suggestions belong to the old list of tools.
         setAssistantState((a) => ({ ...a, open: null, undo: null }));
@@ -269,9 +292,16 @@ export function AppProvider({ backend, startup, source: firstSource, children }:
       setAudit(null);
       setSourceState(next);
     },
+    catalogs,
     catalog,
     config,
     setConfig: (update) => setDraft((d) => ({ ...d, config: update(d.config) })),
+    setToolsIn: (next) => {
+      if (next === config.toolsIn) return;
+      setDraft((d) => ({ ...d, config: moveTools(d.config, next) }));
+      // Suggestions on screen may name tools that the other place does not offer.
+      setAssistantState((a) => ({ ...a, open: null }));
+    },
     selection,
     assistant,
     setAssistant: (change) => setAssistantState((a) => ({ ...a, ...change })),

@@ -8,7 +8,7 @@ import { Describe } from './Describe';
 
 export function RoleStep() {
   const { backend, config, setConfig, attempt, notify, go, setAssistant } = useApp();
-  const { catalog } = useCatalog();
+  const { catalog, catalogs } = useCatalog();
   const [asked, setAsked] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const customised = isCustomised(config);
@@ -21,7 +21,7 @@ export function RoleStep() {
     attempt('The setup could not be opened', async () => {
       const text = await backend.importSetup();
       if (text === null) return;
-      const result = parseSetup(text, catalog);
+      const result = parseSetup(text, catalogs);
       if (!result.ok) {
         setErrors(result.errors);
         return;

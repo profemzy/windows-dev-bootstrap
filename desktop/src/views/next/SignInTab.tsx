@@ -2,17 +2,24 @@ import { SquareTerminal } from 'lucide-react';
 import { useState } from 'react';
 import { useApp, useCatalog } from '../../app-state';
 import { Bar, CopyButton, Field } from '../../components/ui';
-import { itemState } from '../../core/audit';
-import type { CatalogItem } from '../../core/catalog';
+import { sideState } from '../../core/audit';
+import type { CatalogItem, ToolsIn } from '../../core/catalog';
+import { distroChoice } from '../../core/distro';
+import { itemKey } from '../../core/run';
 
 const PLACEHOLDER = /<([^<>]+)>/g;
 /** The same rule as in terminal.rs, which has the last word. */
 const VALUE = /^[A-Za-z0-9][A-Za-z0-9._:/-]*$/;
 
 export function SignInTab() {
-  const { audit, auditing, refreshAudit } = useApp();
-  const { catalog } = useCatalog();
-  const tools = catalog.items.filter((i) => i.auth && itemState(audit, i.id) === 'installed');
+  const { audit, auditing, refreshAudit, config } = useApp();
+  const { catalog, selection } = useCatalog();
+  const distro = distroChoice(audit, config, selection).target?.name;
+  // A tool that is on both sides keeps its sign-in on each.
+  const tools = catalog.items
+    .filter((i) => i.auth)
+    .flatMap((item) => item.sides.map((side) => ({ item, side })))
+    .filter(({ item, side }) => sideState(audit, item.id, side) === 'installed' && (side === 'windows' || distro));
 
   if (!audit) {
     return (
@@ -36,8 +43,8 @@ export function SignInTab() {
         />
       ) : (
         <ul className="card card--flush list">
-          {tools.map((item) => (
-            <SignIn key={item.id} item={item} />
+          {tools.map(({ item, side }) => (
+            <SignIn key={itemKey({ id: item.id, side })} item={item} side={side} distro={side === 'wsl' ? distro : undefined} />
           ))}
         </ul>
       )}
@@ -45,9 +52,10 @@ export function SignInTab() {
   );
 }
 
-function SignIn({ item }: { item: CatalogItem }) {
+function SignIn({ item, side, distro }: { item: CatalogItem; side: ToolsIn; distro?: string }) {
   const { backend, attempt } = useApp();
   const { command, description } = item.auth!;
+  const form = `signin-${item.id}-${side}`;
   const names = [...command.matchAll(PLACEHOLDER)].map((m) => m[1]);
   const [values, setValues] = useState<Record<string, string>>({});
   const [touched, setTouched] = useState(false);
@@ -59,16 +67,19 @@ function SignIn({ item }: { item: CatalogItem }) {
     <li className="list__row" style={{ alignItems: 'flex-end' }}>
       <form
         className="grow stack stack--tight"
-        id={`signin-${item.id}`}
+        id={form}
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
           setTouched(true);
-          if (complete) void attempt('The terminal could not be opened', () => backend.openTerminal({ kind: 'signIn', itemId: item.id, values }));
+          if (complete) void attempt('The terminal could not be opened', () => backend.openTerminal({ kind: 'signIn', itemId: item.id, values, distro }));
         }}
       >
         <div>
-          <h3>{item.name}</h3>
+          <h3>
+            {item.name}
+            {distro && <span className="muted" style={{ fontWeight: 400 }}> in {distro}</span>}
+          </h3>
           <p className="muted">{description}</p>
         </div>
         {names.map((name) => (
@@ -82,7 +93,7 @@ function SignIn({ item }: { item: CatalogItem }) {
       </form>
       <div className="row">
         {complete && <CopyButton text={full} />}
-        <button type="submit" form={`signin-${item.id}`} className="btn" aria-label={`Sign in to ${item.name}`}>
+        <button type="submit" form={form} className="btn" aria-label={`Sign in to ${item.name}`}>
           <SquareTerminal size={16} aria-hidden />
           Sign in
         </button>

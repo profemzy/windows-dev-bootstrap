@@ -1,19 +1,23 @@
 import { ExternalLink, Search, ShieldCheck } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { useApp, useCatalog } from '../../app-state';
-import { Bar } from '../../components/ui';
+import { Bar, shortList } from '../../components/ui';
 import { itemState } from '../../core/audit';
 import { undoProposal } from '../../core/assistant/proposal';
-import type { CatalogComponent, CatalogItem } from '../../core/catalog';
+import { itemName, type CatalogComponent, type CatalogItem } from '../../core/catalog';
+import { ToolsPlace } from './ToolsPlace';
 import { clearComponent, clearGroup, neededBy, setItem, suggestComponent } from '../../core/selection';
 
 type Show = 'all' | 'selected' | 'missing';
 
 export function ToolsStep() {
-  const { audit, assistant, setAssistant, setConfig, notify } = useApp();
+  const { audit, assistant, setAssistant, config, setConfig, notify } = useApp();
   const { undo } = assistant;
-  const { catalog, selection } = useCatalog();
-  const [current, setCurrent] = useState(selection.components[0] ?? catalog.components[0].id);
+  const { catalog, catalogs, selection } = useCatalog();
+  // Not every place for tools has something in every part.
+  const parts = catalog.components.filter((c) => catalog.items.some((i) => i.component === c.id));
+  const [opened, setCurrent] = useState(selection.components[0]);
+  const current = (parts.find((c) => c.id === opened) ?? parts.find((c) => selection.components.includes(c.id)) ?? parts[0]).id;
   const [query, setQuery] = useState('');
   const [show, setShow] = useState<Show>('all');
 
@@ -26,14 +30,14 @@ export function ToolsStep() {
     return (
       words.every((w) => text.includes(w)) &&
       (show !== 'selected' || selection.has(item.id)) &&
-      (show !== 'missing' || itemState(audit, item.id) !== 'installed')
+      (show !== 'missing' || itemState(audit, item) !== 'installed')
     );
   };
-  const shown = catalog.components
+  const shown = parts
     .filter((c) => searching || c.id === current)
     .map((component) => ({ component, items: catalog.items.filter((i) => i.component === component.id && matches(i)) }))
     .filter(({ items }) => items.length > 0);
-  const categories = [...new Set(catalog.components.map((c) => c.category))];
+  const categories = [...new Set(parts.map((c) => c.category))];
 
   return (
     <div className="stack">
@@ -63,6 +67,12 @@ export function ToolsStep() {
           Nothing is installed yet. Change anything you like here.
         </Bar>
       )}
+      <ToolsPlace />
+      {selection.elsewhere.length > 0 && (
+        <Bar tone="info" title={`Only available with your tools in ${config.toolsIn === 'wsl' ? 'Windows' : 'Linux'}`}>
+          {selection.elsewhere.map((id) => itemName(catalogs[config.toolsIn === 'wsl' ? 'windows' : 'wsl'], id)).join(', ')}. Setup leaves this out for now, and keeps your choice.
+        </Bar>
+      )}
       <div className="row row--wrap">
         <div className="search grow">
           <Search size={16} className="icon icon--muted" aria-hidden />
@@ -81,7 +91,7 @@ export function ToolsStep() {
           {categories.map((category) => (
             <div key={category}>
               <div className="picker__category small muted">{category}</div>
-              {catalog.components
+              {parts
                 .filter((c) => c.category === category)
                 .map((component) => {
                   const own = catalog.items.filter((i) => i.component === component.id);
@@ -199,13 +209,13 @@ function Group({ title, items }: { title: string; items: CatalogItem[] }) {
 }
 
 function Item({ item, radio }: { item: CatalogItem; radio?: string }) {
-  const { audit, backend, attempt, setConfig } = useApp();
+  const { audit, auditing, backend, attempt, config, setConfig } = useApp();
   const { catalog, selection } = useCatalog();
   const id = useId();
   const selected = selection.has(item.id);
   const needed = selected ? neededBy(catalog, selection, item.id) : [];
   const needs = (item.requires ?? []).filter((r) => !selection.has(r)).map((r) => catalog.item.get(r)!.name);
-  const state = itemState(audit, item.id);
+  const state = itemState(audit, item);
 
   return (
     <div className="item">
@@ -225,19 +235,20 @@ function Item({ item, radio }: { item: CatalogItem; radio?: string }) {
         <div>{item.name}</div>
         <div id={`${id}-more`} className="small muted">
           {item.description}
-          {needed.length > 0 && <strong> Needed by {needed.join(', ')}.</strong>}
+          {needed.length > 0 && <strong> Needed by {shortList(needed)}.</strong>}
           {needs.length > 0 && ` Also adds ${needs.join(', ')}.`}
         </div>
       </label>
       <div className="item__side">
-        {item.requiresAdmin && state !== 'installed' && (
+        {config.toolsIn === 'wsl' && item.sides.includes('wsl') && <span className="tag">{item.sides.length > 1 ? 'Windows and Linux' : 'Linux'}</span>}
+        {item.requiresAdmin && item.sides.includes('windows') && state !== 'installed' && (
           <span className="tag">
             <ShieldCheck size={14} aria-hidden />
             Administrator
           </span>
         )}
         {state === 'installed' && <span className="tag tag--success">{item.kind === 'setting' ? 'Done' : 'Installed'}</span>}
-        {audit && state === 'unknown' && <span className="tag">Status unknown</span>}
+        {audit && !auditing && state === 'unknown' && <span className="tag">Status unknown</span>}
         {item.homepage && (
           <button
             type="button"

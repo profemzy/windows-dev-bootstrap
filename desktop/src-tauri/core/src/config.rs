@@ -13,6 +13,9 @@ pub struct SetupConfig {
     pub exclude_items: Vec<String>,
     pub dev_drive: String,
     pub projects_dir: String,
+    /// `windows` or `wsl`: where command-line tools go.
+    pub tools_in: String,
+    pub linux_user: String,
     pub wsl_version: u8,
     pub distro_name: String,
     pub node_version: String,
@@ -33,6 +36,8 @@ impl Default for SetupConfig {
             exclude_items: vec![],
             dev_drive: "auto".into(),
             projects_dir: String::new(),
+            tools_in: "windows".into(),
+            linux_user: String::new(),
             wsl_version: 2,
             distro_name: "auto".into(),
             node_version: "lts".into(),
@@ -92,6 +97,13 @@ impl SetupConfig {
         if !matches!(self.wsl_version, 1 | 2) {
             return Err("The WSL version must be 1 or 2.".into());
         }
+        validate_place(&self.tools_in)?;
+        if self.tools_in == "wsl" && self.wsl_version == 1 {
+            return Err("Tools in Linux need WSL 2.".into());
+        }
+        if !self.linux_user.is_empty() {
+            validate_linux_user(&self.linux_user)?;
+        }
         validate_name("Linux distribution", &self.distro_name)?;
         validate_name("Node.js version", &self.node_version)?;
         validate_name("Python version", &self.python_version)?;
@@ -108,6 +120,30 @@ impl SetupConfig {
             }
         }
         Ok(())
+    }
+}
+
+/// Where tools go, as the engine's `-ToolsIn` takes it.
+pub fn validate_place(value: &str) -> crate::Result<()> {
+    if matches!(value, "windows" | "wsl") {
+        Ok(())
+    } else {
+        Err("Tools can go into windows or wsl.".into())
+    }
+}
+
+/// The same rule as Test-LinuxUserName in lib/Linux.ps1. It ends up as a program argument.
+pub fn validate_linux_user(name: &str) -> crate::Result<()> {
+    let ok = name != "root"
+        && name.len() <= 32
+        && name.starts_with(|c: char| c.is_ascii_lowercase() || c == '_')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_-".contains(&b));
+    if ok {
+        Ok(())
+    } else {
+        Err("The Linux user name may only contain lowercase letters, digits, '-' and '_'. It cannot be root.".into())
     }
 }
 
@@ -166,7 +202,7 @@ mod tests {
     #[test]
     fn rejects_values_that_could_become_options_or_commands() {
         type Edit = fn(&mut SetupConfig);
-        let bad: [Edit; 13] = [
+        let bad: [Edit; 18] = [
             |c| c.schema_version = 2,
             |c| c.profile = "Dev; rm".into(),
             |c| c.include_items = vec!["--x".into()],
@@ -180,6 +216,14 @@ mod tests {
             |c| c.git_user_name = "-x".into(),
             |c| c.git_user_email = "a\nb".into(),
             |c| c.projects_dir = "C:\\a\"b".into(),
+            |c| c.tools_in = "WSL; calc".into(),
+            |c| c.linux_user = "root".into(),
+            |c| c.linux_user = "--stdin".into(),
+            |c| c.linux_user = "Sam".into(),
+            |c| {
+                c.tools_in = "wsl".into();
+                c.wsl_version = 1;
+            },
         ];
         for (i, edit) in bad.iter().enumerate() {
             let mut config = SetupConfig::default();

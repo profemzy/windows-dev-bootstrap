@@ -33,7 +33,10 @@ export function afterRun(pending: PendingRestart | null, run: RunState, boot: Bo
   if (run.phase !== 'finished' || run.dryRun) return pending;
   // After the restart, an install that got to an item is its second try, whatever came of it.
   const secondTry = pending?.restarted === true && run.mode !== 'update';
-  const covered = new Set(run.items.filter((i) => DONE.has(i.status) || (secondTry && i.status !== 'not-run')).map((i) => i.id));
+  const isCovered = (i: RunState['items'][number]) => DONE.has(i.status) || (secondTry && i.status !== 'not-run');
+  // An item on both sides is only done when both are.
+  const open = new Set(run.items.filter((i) => !isCovered(i)).map((i) => i.id));
+  const covered = new Set(run.items.map((i) => i.id).filter((id) => !open.has(id)));
   const left = (pending?.items ?? []).filter((id) => !covered.has(id));
 
   if (run.summary?.rebootRequired) {

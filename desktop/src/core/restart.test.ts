@@ -8,7 +8,7 @@ const run = (items: Record<string, ItemStatus>, rebootRequired = false, extra: P
   ...NO_RUN,
   phase: 'finished',
   planned: true,
-  items: Object.entries(items).map(([id, status]) => ({ id, component: 'c', status, message: null })),
+  items: Object.entries(items).map(([id, status]) => ({ id: id.replace('@linux', ''), component: 'c', side: id.endsWith('@linux') ? 'wsl' : 'windows', status, message: null })),
   summary: { exitCode: 0, rebootRequired, counts: {}, reportPath: null, logPath: null, backupDir: null },
   ...extra,
 });
@@ -43,6 +43,14 @@ describe('a pending restart', () => {
     expect(afterRun(restarted, run({ distro: 'skipped' }, false, { mode: 'update' }), boot)?.items).toContain('distro');
     expect(afterRun(restarted, run({ distro: 'installed', zoxide: 'failed' }), boot)).toBeNull();
     expect(afterRun(restarted, run({ distro: 'installed', zoxide: 'installed' }, true), boot)).toMatchObject({ restarted: false, items: [] });
+  });
+
+  it('waits for both sides of an item', () => {
+    const half = afterRun(null, run({ wsl: 'installed', git: 'installed', 'git@linux': 'skipped' }, true), boot)!;
+    expect(half.items).toEqual(['git']);
+    const back = relaunch(half, { now: 101 * HOUR, uptimeMs: HOUR / 2 })!;
+    expect(afterRun(back, run({ git: 'already-present', 'git@linux': 'not-run' }), boot)?.items).toEqual(['git']);
+    expect(afterRun(back, run({ git: 'already-present', 'git@linux': 'installed' }), boot)).toBeNull();
   });
 
   it('ends with the restart when nothing was left', () => {

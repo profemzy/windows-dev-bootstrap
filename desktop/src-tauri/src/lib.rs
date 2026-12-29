@@ -210,8 +210,8 @@ async fn use_built_in_scripts(app: AppHandle) -> Result<Source> {
 }
 
 #[tauri::command]
-async fn audit_system(app: AppHandle) -> Result<Value> {
-    blocking(move || audit::audit(&engine_root(&app)?)).await
+async fn audit_system(app: AppHandle, target: audit::Target) -> Result<Value> {
+    blocking(move || audit::audit(&engine_root(&app)?, &target)).await
 }
 
 // --- Runs ----------------------------------------------------------------------------------

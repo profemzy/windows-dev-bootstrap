@@ -6,11 +6,23 @@ use std::collections::BTreeMap;
 
 const MARKER: &str = "@@WINDEV_";
 
+/// Where an item lives. An older engine does not say, and then it is Windows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Side {
+    #[default]
+    Windows,
+    Wsl,
+}
+
+/// The same item can be on both sides, so `id` and `side` together identify it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemRef {
     pub id: String,
     pub component: String,
+    #[serde(default)]
+    pub side: Side,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -57,10 +69,12 @@ pub enum RunEvent {
     ItemStart {
         id: String,
         component: String,
+        side: Side,
     },
     ItemDone {
         id: String,
         component: String,
+        side: Side,
         status: String,
         message: Option<String>,
     },
@@ -138,6 +152,10 @@ fn parse_event(kind: &str, json: &str) -> Option<RunEvent> {
             .unwrap_or(0)
     };
     let flag = |key: &str| v[key].as_bool().unwrap_or(false);
+    let side = || match v["side"].as_str() {
+        Some("wsl") => Side::Wsl,
+        _ => Side::Windows,
+    };
     let message = || text("message").filter(|m| !m.is_empty());
 
     Some(match kind {
@@ -164,10 +182,12 @@ fn parse_event(kind: &str, json: &str) -> Option<RunEvent> {
         "ITEM_START" => RunEvent::ItemStart {
             id: text("id")?,
             component: text("component").unwrap_or_default(),
+            side: side(),
         },
         "ITEM_DONE" => RunEvent::ItemDone {
             id: text("id")?,
             component: text("component").unwrap_or_default(),
+            side: side(),
             status: text("status")?,
             message: message(),
         },
@@ -212,7 +232,8 @@ mod tests {
                 components: vec!["windows".into()],
                 items: vec![ItemRef {
                     id: "git".into(),
-                    component: "windows".into()
+                    component: "windows".into(),
+                    side: Side::Windows
                 }],
                 mode: "install".into(),
                 dry_run: true
@@ -239,16 +260,18 @@ mod tests {
             parse(r#"@@WINDEV_ITEM_START@@{"id":"git","component":"windows"}"#),
             RunEvent::ItemStart {
                 id: "git".into(),
-                component: "windows".into()
+                component: "windows".into(),
+                side: Side::Windows
             }
         );
         assert_eq!(
             parse(
-                r#"@@WINDEV_ITEM_DONE@@{"id":"git","component":"windows","status":"installed","message":null}"#
+                r#"@@WINDEV_ITEM_DONE@@{"id":"git","component":"windows","side":"wsl","status":"installed","message":null}"#
             ),
             RunEvent::ItemDone {
                 id: "git".into(),
                 component: "windows".into(),
+                side: Side::Wsl,
                 status: "installed".into(),
                 message: None
             }
@@ -320,6 +343,19 @@ mod tests {
     fn replies_name_the_prompt() {
         assert_eq!(prompt_reply("p7", true), "p7 y\n");
         assert_eq!(prompt_reply("p7", false), "p7 n\n");
+    }
+
+    #[test]
+    fn tells_the_two_sides_apart() {
+        let plan = parse(
+            r#"@@WINDEV_PLAN@@{"components":["windows","linux"],"items":[{"id":"git","component":"windows","side":"windows"},{"id":"git","component":"windows","side":"wsl"}],"mode":"install","dryRun":false}"#,
+        );
+        assert!(matches!(&plan, RunEvent::Plan { items, .. }
+            if items[0].side == Side::Windows && items[1].side == Side::Wsl));
+        assert_eq!(
+            serde_json::to_value(&plan).unwrap()["items"][1]["side"],
+            "wsl"
+        );
     }
 
     #[test]

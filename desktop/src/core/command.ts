@@ -25,6 +25,8 @@ export function buildCommand(config: SetupConfig, options: RunOptions): string {
   const optional = [
     ['DevDrive', 'devDrive'],
     ['ProjectsDir', 'projectsDir'],
+    ['ToolsIn', 'toolsIn'],
+    ['LinuxUser', 'linuxUser'],
     ['WslVersion', 'wslVersion'],
     ['DistroName', 'distroName'],
     ['NodeVersion', 'nodeVersion'],

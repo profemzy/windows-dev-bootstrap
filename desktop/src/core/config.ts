@@ -1,4 +1,4 @@
-import type { Catalog } from './catalog';
+import type { Catalogs, ToolsIn } from './catalog';
 import { resolveSelection } from './selection';
 
 /** The setup file: what the CLI reads, what is shared, and how this app starts every run. */
@@ -11,6 +11,10 @@ export interface SetupConfig {
   excludeItems: string[];
   devDrive: string;
   projectsDir: string;
+  /** Where command-line tools go. */
+  toolsIn: ToolsIn;
+  /** For a Linux distribution that setup creates. Empty means a name made from the Windows one. */
+  linuxUser: string;
   wslVersion: 1 | 2;
   distroName: string;
   nodeVersion: string;
@@ -29,6 +33,8 @@ export const DEFAULT_CONFIG: Readonly<SetupConfig> = {
   excludeItems: [],
   devDrive: 'auto',
   projectsDir: '',
+  toolsIn: 'windows',
+  linuxUser: '',
   wslVersion: 2,
   distroName: 'auto',
   nodeVersion: 'lts',
@@ -43,6 +49,7 @@ const TEXTS = [
   'profile',
   'devDrive',
   'projectsDir',
+  'linuxUser',
   'distroName',
   'nodeVersion',
   'pythonVersion',
@@ -54,6 +61,8 @@ const TEXTS = [
 const NEVER_EMPTY = ['profile', 'devDrive', 'distroName', 'nodeVersion', 'pythonVersion'] as const;
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/;
+/** What Test-LinuxUserName in lib/Linux.ps1 accepts. */
+const LINUX_USER = /^(?!root$)[a-z_][a-z0-9_-]{0,31}$/;
 const FULL_PATH = /^(?:[A-Za-z]:[\\/]|\\\\|%[A-Za-z_][A-Za-z0-9_()]*%)/;
 
 export type ConfigErrors = Partial<Record<keyof SetupConfig, string>>;
@@ -68,6 +77,10 @@ export function validateOptions(config: SetupConfig): ConfigErrors {
   for (const field of ['projectsDir', 'bundlePath'] as const) {
     if (config[field] && !FULL_PATH.test(config[field])) errors[field] = 'Enter a full path, such as D:\\Projects.';
   }
+  if (config.linuxUser && !LINUX_USER.test(config.linuxUser)) {
+    errors.linuxUser = 'Use lowercase letters, digits, - and _, starting with a letter. It cannot be root.';
+  }
+  if (config.toolsIn === 'wsl' && config.wslVersion === 1) errors.wslVersion = 'Tools in Linux need WSL 2.';
   if (config.gitUserEmail && !/^[^\s@"]+@[^\s@"]+$/.test(config.gitUserEmail)) {
     errors.gitUserEmail = 'Enter an email address, such as you@example.com.';
   }
@@ -95,7 +108,7 @@ export type ImportResult =
   | { ok: false; errors: string[] };
 
 /** Reads a setup file written by this app, the CLI's user, or a colleague. Trusts nothing in it. */
-export function parseSetup(text: string, catalog: Catalog): ImportResult {
+export function parseSetup(text: string, catalogs: Catalogs): ImportResult {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -125,9 +138,8 @@ export function parseSetup(text: string, catalog: Catalog): ImportResult {
       }
     } else if (key === 'toolsIn') {
       const place = typeof value === 'string' ? value.trim().toLowerCase() : value;
-      // Ignoring it would install everything on Windows, which is not what the file asks for.
-      if (place === 'wsl') errors.push('This setup installs its tools in Linux, which the app cannot do yet. Use it with Install-All.ps1 -ConfigFile.');
-      else if (place !== 'windows' && place !== '') errors.push('"toolsIn" must be windows or wsl.');
+      if (place === 'wsl' || place === 'windows') draft.toolsIn = place;
+      else if (place !== '') errors.push('"toolsIn" must be windows or wsl.');
     } else if (key === 'wslVersion') {
       if (value === 1 || value === 2) draft.wslVersion = value;
       else errors.push('"wslVersion" must be 1 or 2.');
@@ -144,7 +156,7 @@ export function parseSetup(text: string, catalog: Catalog): ImportResult {
   for (const [field, message] of Object.entries(validateOptions(config))) errors.push(`"${field}": ${message}`);
   if (errors.length === 0) {
     try {
-      resolveSelection(catalog, config);
+      resolveSelection(catalogs[config.toolsIn], config);
     } catch (e) {
       errors.push((e as Error).message);
     }
@@ -152,11 +164,16 @@ export function parseSetup(text: string, catalog: Catalog): ImportResult {
   return errors.length > 0 ? { ok: false, errors } : { ok: true, config, warnings };
 }
 
+/** Moves the command-line tools. The choices stay, and those that only the other place offers wait there. */
+export function moveTools(config: SetupConfig, toolsIn: ToolsIn): SetupConfig {
+  return { ...config, toolsIn, wslVersion: toolsIn === 'wsl' ? 2 : config.wslVersion };
+}
+
 /**
  * Restores the app's own draft. Unlike an import, it never gives up: the catalog may have changed since, and
  * an option may be half typed. `dropped` lists the ids that no longer exist.
  */
-export function restoreSetup(raw: unknown, catalog: Catalog): { config: SetupConfig; dropped: string[] } {
+export function restoreSetup(raw: unknown, catalogs: Catalogs): { config: SetupConfig; dropped: string[] } {
   const saved = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
   const draft: SetupConfig = { ...DEFAULT_CONFIG };
   const dropped: string[] = [];
@@ -164,7 +181,9 @@ export function restoreSetup(raw: unknown, catalog: Catalog): { config: SetupCon
     const value = saved[field];
     if (typeof value === 'string') draft[field] = value;
   }
-  if (saved.wslVersion === 1) draft.wslVersion = 1;
+  if (saved.toolsIn === 'wsl') draft.toolsIn = 'wsl';
+  else if (saved.wslVersion === 1) draft.wslVersion = 1;
+  const catalog = catalogs[draft.toolsIn];
   for (const field of LISTS) {
     const parts = field === 'components' || field === 'skip';
     const known = { has: (id: string) => (parts ? catalog.component.has(id) : catalog.item.has(id) || catalog.elsewhere.has(id)) };

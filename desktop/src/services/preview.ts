@@ -1,17 +1,17 @@
 /** Sample data for the browser preview. Desktop builds do not contain this file: see __PREVIEW__ in main.tsx. */
 import rawCatalog from '../../../config/catalog.json';
-import { loadCatalog } from '../core/catalog';
-import type { RunEvent } from '../core/run';
+import { loadCatalogs, type ToolsIn } from '../core/catalog';
+import { LINUX_STEP, stepOf, type RunEvent } from '../core/run';
 import { resolveSelection } from '../core/selection';
 import type { Backend, DockerContext, UserFile } from './backend';
 
-const catalog = loadCatalog(rawCatalog);
+const catalogs = loadCatalogs(rawCatalog);
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * For trying out situations: `?fast` runs quickly, `?fresh` is an administrator on a new PC that needs a restart,
- * `?other-user` is elevated with another account, `?several` has more than one Ubuntu, and `?restarted` pretends
- * that Windows restarted.
+ * `?other-user` is elevated with another account, `?several` has more than one Ubuntu, `?no-vm` has virtualization
+ * turned off, and `?restarted` pretends that Windows restarted.
  */
 const scenario = new URLSearchParams(location.search);
 const OTHER = scenario.has('other-user');
@@ -23,7 +23,16 @@ const INSTALLED = new Set(
 );
 const UNKNOWN = new Set(['nerd-font', 'terminal-font', 'wsl-toolset']);
 
-const audit = {
+/** What the last run put into Linux, whether that has a password, and which distribution there is. */
+const inLinux = new Set(['ripgrep', 'jq', 'gh']);
+const hasDistro = !FRESH;
+let passwordSet = false;
+
+const stateOf = (id: string, side: ToolsIn, requiresAdmin = false) => {
+  if (UNKNOWN.has(id) || (OTHER && (side === 'wsl' || !requiresAdmin))) return 'unknown';
+  return (side === 'wsl' ? hasDistro && inLinux.has(id) : INSTALLED.has(id)) ? 'installed' : 'missing';
+};
+const makeAudit = (toolsIn: ToolsIn) => ({
   schemaVersion: 1,
   system: {
     osName: 'Windows 11 Pro',
@@ -44,15 +53,18 @@ const audit = {
       { letter: 'C', label: 'Windows', fileSystem: 'NTFS', sizeGb: 476, freeGb: 268, isDevDrive: false, isTrusted: false },
       { letter: 'E', label: 'Dev', fileSystem: 'ReFS', sizeGb: 200, freeGb: 188, isDevDrive: true, isTrusted: true },
     ],
-    wsl: { available: true, distros: (scenario.has('several') ? ['Ubuntu-26.04', 'Ubuntu-24.04', 'Debian'] : FRESH ? [] : ['Ubuntu-26.04']).map((name, i) => ({ name, state: 'Stopped', version: 2, isDefault: i === 0, isUbuntu: name !== 'Debian' })) },
+    wsl: {
+      available: true,
+      virtualization: !scenario.has('no-vm'),
+      policyBlocked: false,
+      defaultUser: toolsIn === 'wsl' && hasDistro ? 'sample' : null,
+      passwordSet: toolsIn === 'wsl' && hasDistro ? passwordSet : null,
+      systemd: null,
+      distros: (scenario.has('several') ? ['Ubuntu-26.04', 'Ubuntu-24.04', 'Debian'] : hasDistro ? ['Ubuntu-26.04'] : []).map((name, i) => ({ name, state: 'Stopped', version: 2, isDefault: i === 0, isUbuntu: name !== 'Debian' })),
+    },
   },
-  items: catalog.items.map((i) => ({
-    id: i.id,
-    status: UNKNOWN.has(i.id) || (OTHER && !i.requiresAdmin) ? 'unknown' : INSTALLED.has(i.id) ? 'installed' : 'missing',
-    version: null,
-    path: null,
-  })),
-};
+  items: catalogs[toolsIn].items.flatMap((i) => i.sides.map((side) => ({ id: i.id, side, status: stateOf(i.id, side, i.requiresAdmin), version: null, path: null }))),
+});
 
 let follow: (events: RunEvent[]) => void = () => {};
 let history: RunEvent[] = [];
@@ -71,23 +83,25 @@ async function play(config: Parameters<Backend['startRun']>[0], { mode, dryRun, 
   stopped = false;
   history = [];
   const started = Date.now();
+  const catalog = catalogs[config.toolsIn];
   const selection = resolveSelection(catalog, config);
-  const items = selection.items.map((id) => catalog.item.get(id)!);
+  const items = selection.items.flatMap((id) => catalog.item.get(id)!.sides.map((side) => ({ ...catalog.item.get(id)!, side })));
+  const steps = [...selection.components, LINUX_STEP].filter((step) => (config.toolsIn === 'windows' && step !== LINUX_STEP) || items.some((i) => stepOf(i) === step));
   const counts: Record<string, number> = {};
   const speed = scenario.has('fast') ? 0.05 : 1;
 
   emit({ type: 'started', mode, dryRun, startedAt: started });
   await wait(300 * speed);
-  emit({ type: 'plan', components: selection.components, items: items.map(({ id, component }) => ({ id, component })), mode, dryRun });
+  emit({ type: 'plan', components: steps, items: items.map(({ id, component, side }) => ({ id, component, side })), mode, dryRun });
 
   let asked = unattended || dryRun;
-  for (const [index, id] of selection.components.entries()) {
+  for (const [index, id] of steps.entries()) {
     if (stopped) break;
-    emit({ type: 'stepStart', id, name: catalog.component.get(id)!.name, index: index + 1, total: selection.components.length });
+    emit({ type: 'stepStart', id, name: catalog.component.get(id)?.name ?? 'Tools in Linux (Ubuntu-26.04)', index: index + 1, total: steps.length });
     let failed = false;
-    for (const item of items.filter((i) => i.component === id)) {
+    for (const item of items.filter((i) => stepOf(i) === id)) {
       if (stopped) break;
-      emit({ type: 'itemStart', id: item.id, component: id });
+      emit({ type: 'itemStart', id: item.id, component: item.component, side: item.side });
       if (!asked && index === 1) {
         asked = true;
         const reply = new Promise<boolean>((resolve) => (answer = resolve));
@@ -97,7 +111,7 @@ async function play(config: Parameters<Backend['startRun']>[0], { mode, dryRun, 
         if (stopped) break;
         emit({ type: 'promptAnswered', promptId: 'p1', accepted });
       }
-      const present = INSTALLED.has(item.id);
+      const present = stateOf(item.id, item.side, item.requiresAdmin) === 'installed';
       emit({ type: 'log', level: 'info', text: `[INFO]    Checking ${item.name}` });
       if (!present) {
         for (let i = 1; i <= 5 && !stopped; i += 1) {
@@ -109,17 +123,18 @@ async function play(config: Parameters<Backend['startRun']>[0], { mode, dryRun, 
       if (stopped) break;
       const [status, message]: [string, string | null] = present
         ? [mode === 'update' ? 'updated' : 'already-present', null]
-        : OTHER && !item.requiresAdmin
+        : OTHER && (item.side === 'wsl' || !item.requiresAdmin)
           ? ['skipped', 'This belongs to your own account, but the run is elevated with a different one.']
-        : FRESH && item.id === 'wsl-distro'
+        : FRESH && (item.id === 'wsl-distro' || item.side === 'wsl')
           ? ['skipped', 'Restart Windows, then run this again to install Ubuntu.']
-        : item.requiresAdmin && !ADMIN
+        : item.side === 'windows' && item.requiresAdmin && !ADMIN
           ? ['needs-admin', 'Run setup as administrator to change this.']
           : dryRun
             ? ['planned', `Would install ${item.name}.`]
             : item.id === 'zoxide'
               ? ['failed', 'The download did not finish. Check your internet connection.']
               : ['installed', null];
+      if (status === 'installed' && item.side === 'wsl') inLinux.add(item.id);
       failed ||= status === 'failed';
       counts[status] = (counts[status] ?? 0) + 1;
       emit(
@@ -128,7 +143,7 @@ async function play(config: Parameters<Backend['startRun']>[0], { mode, dryRun, 
           : status === 'needs-admin'
             ? { type: 'log', level: 'warn', text: `[WARN]    ${item.name}: ${message}` }
             : { type: 'log', level: status === 'planned' ? 'dryrun' : 'success', text: `${status === 'planned' ? '[DRY-RUN]' : '[OK]     '} ${item.name}: ${status}` },
-        { type: 'itemDone', id: item.id, component: id, status, message },
+        { type: 'itemDone', id: item.id, component: item.component, side: item.side, status, message },
       );
     }
     if (!stopped) emit({ type: 'stepDone', id, status: failed ? 'failed' : 'done', message: null });
@@ -168,9 +183,9 @@ export const previewBackend: Backend = {
   loadCatalog: async () => ({ root: 'Repository files', custom: false, catalog: rawCatalog, error: null }),
   chooseScriptFolder: notHere,
   useBuiltInScripts: notHere,
-  audit: async () => {
+  audit: async ({ toolsIn }) => {
     await wait(400);
-    return audit;
+    return makeAudit(toolsIn);
   },
 
   startRun: async (config, options) => {
@@ -195,7 +210,10 @@ export const previewBackend: Backend = {
     window.open(url, '_blank', 'noopener');
   },
 
-  openTerminal: notHere,
+  openTerminal: async (action) => {
+    if (action.kind !== 'setLinuxPassword') return notHere();
+    passwordSet = true;
+  },
   sshKeys: async () => [],
   readWslConfig: async () => wsl,
   saveWslConfig: async (content) => (wsl = { ...wsl, content }),

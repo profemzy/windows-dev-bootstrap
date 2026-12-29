@@ -265,7 +265,8 @@ A dry run or an audit never installs or creates a distribution. Without one, Lin
 - The audit gives each distribution `isUbuntu`.
 - An existing distribution keeps its default user. It is never changed, unless that user is root.
 - A new one gets `linuxUser`, or a valid name made from the Windows user name, without a question and without a password.
-- The app then offers a step that sets the password in a terminal. The engine never sees one.
+- The app then offers a step that sets the password in a terminal, for as long as `passwordSet` is `false`.
+  Neither the app nor the engine ever sees a password.
 - systemd is turned on in `/etc/wsl.conf` when the file does not mention it.
   An explicit `systemd=false` is kept, with a warning.
   Other settings in that file are kept, and the file is backed up.
@@ -281,8 +282,8 @@ An existing `.wslconfig` is never replaced.
 
 - `PLAN` items, `ITEM_START`, `ITEM_DONE` and audit items gain `side`: `windows` or `wsl`. Missing means `windows`.
   An item on both sides appears twice, so `id` plus `side` is the key.
-- `system` gains `memoryGb`. `system.wsl` gains `virtualization`, `policyBlocked`, `defaultUser` and `systemd`, each `null` when unknown.
-  The last two are about the chosen distribution, and are only read when it is already running or `toolsIn` is `wsl`.
+- `system` gains `memoryGb`. `system.wsl` gains `virtualization`, `policyBlocked`, `defaultUser`, `passwordSet` and `systemd`, each `null` when unknown.
+  The last three are about the chosen distribution, and are only read when it is already running or `toolsIn` is `wsl`.
 - An audit looks inside Linux only with `toolsIn: "wsl"`, because that starts the distribution.
 - `report.json` gains `side` on each item, `linux` and `changes`.
   `linux` holds the distribution, WSL version, installer commit, user, exact command and exit code.
@@ -290,6 +291,17 @@ An existing `.wslconfig` is never replaced.
   It is also written to `changes.json` during the run, so that a stopped run leaves it behind.
   For Linux it comes from two log lines of `apply.sh`: `Backed up <path> to <path>` and `Created <path>`.
 - If something that other tools need fails, such as `mise`, the run exits with 2 even when no planned item failed.
+
+### In the app
+
+- The choice is on the Tools step. Windows is the default.
+- Changing it keeps the selection.
+  Items that only the other mode offers stay in the setup and are shown as left out.
+- The audit runs again when the choice or the distribution changes, because each audit looks at one distribution.
+- Nothing can be installed while it is unclear which of several Ubuntu systems is meant.
+- Sign-in commands of tools in Linux run there, through `bash -lic`, which reads the PATH from `.bashrc`.
+- The installer of the app contains `linux/`.
+  The build stops when that folder does not match `linux/SOURCE.json`.
 
 ## Describe your work (app)
 

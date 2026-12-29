@@ -4,11 +4,11 @@
 // Only files that Git tracks are shipped, plus new files that match the project's own layout. Anything else
 // under these folders may be private, such as a local settings file or an agent bundle.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const ROOTS = ['Install-All.ps1', 'lib', 'scripts', 'config'];
+const ROOTS = ['Install-All.ps1', 'lib', 'scripts', 'config', 'linux'];
 const EXPECTED = [
   /^Install-All\.ps1$/,
   /^lib\/[\w-]+\.(?:ps1|sh)$/,
@@ -19,7 +19,15 @@ const EXPECTED = [
   /^config\/powershell\/profile\.ps1$/,
   /^config\/gitbash\/(?:init\.bash|inputrc|bashrc\.d\/\d\d-[\w-]+\.bash)$/,
 ];
-const REQUIRED = ['Install-All.ps1', 'lib/Common.ps1', 'config/catalog.json'];
+const REQUIRED = ['Install-All.ps1', 'lib/Common.ps1', 'config/catalog.json', 'linux/SOURCE.json'];
+
+/** The engine refuses the whole Linux installer when one of its files is missing or was added. */
+export function checkLinux(files, source) {
+  const shipped = files.filter((file) => file.startsWith('linux/') && file !== 'linux/SOURCE.json').map((file) => file.slice('linux/'.length));
+  const listed = Object.keys(source.files);
+  const wrong = [...listed.filter((file) => !shipped.includes(file)), ...shipped.filter((file) => !listed.includes(file))];
+  if (wrong.length > 0) throw new Error(`The Linux installer does not match linux/SOURCE.json: ${wrong.join(', ')}`);
+}
 
 /** Splits candidates into what ships and what is left out. Paths use forward slashes. */
 export function chooseFiles(tracked, untracked) {
@@ -40,6 +48,7 @@ function stage() {
       .filter((file) => file && existsSync(resolve(repo, file)));
 
   const { files, left } = chooseFiles(list('--cached'), list('--others', '--exclude-standard'));
+  checkLinux(files, JSON.parse(readFileSync(resolve(repo, 'linux', 'SOURCE.json'), 'utf8')));
   rmSync(target, { recursive: true, force: true });
   for (const file of files) {
     const to = resolve(target, file);
