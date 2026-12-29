@@ -89,6 +89,10 @@ Choose **Linux (WSL)** on the Tools step of the app, or add `-ToolsIn wsl` on th
 - Setup uses the Ubuntu that is already on the PC and keeps what is in it, or installs one.
   If there are several, it asks which to use.
 - Docker then means Docker Engine in Linux, without Docker Desktop.
+- Bash stays the shell in Linux.
+  Zsh is a choice on the Tools step.
+- `code .` in Linux opens the folder in VS Code on Windows.
+  Setup adds the WSL extension to VS Code for this.
 - A new Linux user has no password.
   The app offers to set one in a terminal, and does not see it.
 
