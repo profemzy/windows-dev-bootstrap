@@ -19,8 +19,8 @@ Made for Windows 11 on x64 or ARM64. Windows 10 22H2 should mostly work, without
 
 ## Desktop app
 
-Run the installer (`.exe` or `.msi`) from the repository's Releases page. The installers are not code-signed,
-so Windows SmartScreen may warn about them.
+Run the installer (`.exe` or `.msi`) from the [latest release](https://github.com/profemzy/wackops/releases/latest).
+The installers are not code-signed, so Windows SmartScreen may warn about them.
 
 To build it yourself you need Node.js 22, pnpm and Rust with the MSVC toolchain:
 

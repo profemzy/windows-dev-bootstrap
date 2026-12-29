@@ -5,7 +5,7 @@ resolver = "2"
 
 [package]
 name = "wackops"
-version = "2.1.0"
+version = "2.1.1"
 description = "Set up a Windows PC for development, DevOps and SRE work"
 authors = ["profemzy"]
 edition = "2021"
