@@ -511,7 +511,7 @@ function Get-LinuxArgument {
     $arguments = @()
     $problems = @{}
     if ($Id -contains 'node') {
-        if ($Config.nodeVersion -cmatch '\A(lts|latest|[0-9]{1,3}(\.[0-9]{1,4}){0,2})\z') { $arguments += @('--node-version', $Config.nodeVersion) }
+        if ($Config.nodeVersion -cmatch '\A(lts|latest|[1-9][0-9]{0,2}(\.[0-9]{1,4}){0,2})\z') { $arguments += @('--node-version', $Config.nodeVersion) }
         else { $problems['node'] = "Node.js version '$($Config.nodeVersion)' cannot be used in Linux. Use lts, latest or a number such as 22." }
     }
     if ($Id -contains 'python') {

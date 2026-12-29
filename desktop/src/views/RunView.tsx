@@ -348,7 +348,7 @@ function Details() {
                       onClick={() => setChosen(item === key ? null : { run: run.startedAt, id: key })}
                     >
                       <Icon size={16} className={`icon icon--${tone} ${i.status === 'running' ? 'spin' : ''}`} aria-hidden />
-                      <span className="grow">{itemName(catalog, i.id)}</span>
+                      <span className="grow">{nameOf(catalog, i)}</span>
                       <span className="small muted">{i.status === 'waiting' ? '' : label}</span>
                     </button>
                   );
