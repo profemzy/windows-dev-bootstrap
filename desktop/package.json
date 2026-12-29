@@ -1,7 +1,7 @@
 {
   "name": "wackops-desktop",
   "private": true,
-  "version": "2.1.0",
+  "version": "2.1.1",
   "license": "MIT",
   "type": "module",
   "description": "WackOps desktop app: set up a Windows PC for development, DevOps and SRE work",
