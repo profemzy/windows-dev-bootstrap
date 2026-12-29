@@ -1,7 +1,16 @@
 # AI-assisted setup: design proposal
 
 Status: accepted on 28 December 2026.
-Release 1 is being built in two parts: word matching, the proposal screen and copy and paste first, then the connection to an endpoint.
+Release 1 was built in two parts: word matching, the proposal screen and copy and paste first, then the connection to an endpoint.
+`docs/ARCHITECTURE.md` describes what was built.
+It differs from this proposal in three ways:
+
+- Requests are not streamed.
+  That is simpler and works with more services, and the user can cancel.
+- When the model fails, the app says so and offers word matching, instead of switching by itself.
+- The quality gate in section 5 was not applied.
+  Word matching already finds 98% of the needed items in the test set, so a model cannot beat it by 20 points there.
+  The owner chose to offer the connection as an option.
 
 ## Summary
 

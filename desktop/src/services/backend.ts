@@ -1,3 +1,5 @@
+import type { Question, Reply } from '../core/assistant/model';
+import type { PromptSize } from '../core/assistant/prompt';
 import type { ToolsIn } from '../core/catalog';
 import type { RunOptions } from '../core/command';
 import type { SetupConfig } from '../core/config';
@@ -64,6 +66,21 @@ export interface AuditTarget {
   distroName: string;
 }
 
+/** The user's own model. The key never comes back to the page. */
+export interface Connection {
+  address: string;
+  host: string;
+  model: string;
+  size: PromptSize;
+  hasKey: boolean;
+}
+
+export interface LocalServer {
+  name: string;
+  address: string;
+  models: string[];
+}
+
 /** Everything the app can ask of the system. Implemented by the desktop app and by the browser preview. */
 export interface Backend {
   startup(): Promise<Startup>;
@@ -101,4 +118,19 @@ export interface Backend {
   removeDockerContext(name: string): Promise<void>;
   agents(): Promise<AgentsOverview>;
   saveAgentsFile(content: string, expected: string): Promise<AgentsOverview>;
+
+  /** Null when no model is connected. Each request has a higher number than the one before. */
+  assistantStatus(): Promise<Connection | null>;
+  /** Looks for model servers on this PC. */
+  assistantFindLocal(request: number): Promise<LocalServer[]>;
+  /** For a new address, the user first agrees in a native dialog. An empty key means the saved one, if it is for this address. */
+  assistantModels(request: number, address: string, key: string): Promise<string[]>;
+  /** Holds a connection for the test. */
+  assistantPrepare(request: number, address: string, key: string, model: string): Promise<void>;
+  assistantAsk(request: number, question: Question, testing: boolean): Promise<Reply>;
+  /** Stops this request and those before it, and drops a connection that was being tested. */
+  assistantCancel(request: number): Promise<void>;
+  /** Saves the connection that was tested. */
+  assistantSave(size: PromptSize): Promise<Connection>;
+  assistantForget(): Promise<void>;
 }

@@ -1,9 +1,10 @@
 /** Sample data for the browser preview. Desktop builds do not contain this file: see __PREVIEW__ in main.tsx. */
 import rawCatalog from '../../../config/catalog.json';
+import { matchWords } from '../core/assistant/words';
 import { loadCatalogs, type ToolsIn } from '../core/catalog';
 import { LINUX_STEP, stepOf, type RunEvent } from '../core/run';
 import { resolveSelection } from '../core/selection';
-import type { Backend, DockerContext, UserFile } from './backend';
+import type { Backend, Connection, DockerContext, UserFile } from './backend';
 
 const catalogs = loadCatalogs(rawCatalog);
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -11,7 +12,8 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /**
  * For trying out situations: `?fast` runs quickly, `?fresh` is an administrator on a new PC that needs a restart,
  * `?other-user` is elevated with another account, `?several` has more than one Ubuntu, `?no-vm` has virtualization
- * turned off, and `?restarted` pretends that Windows restarted.
+ * turned off, and `?restarted` pretends that Windows restarted. `?model` has a connected AI model, `?model=slow` a slow
+ * one and `?model=fail` one that does not answer. `?two-local` runs two model servers on this PC.
  */
 const scenario = new URLSearchParams(location.search);
 const OTHER = scenario.has('other-user');
@@ -163,6 +165,21 @@ let contexts: DockerContext[] = [
 const file = (path: string, content: string): UserFile => ({ path, exists: true, content, error: null });
 let wsl = file('C:\\Users\\sample\\.wslconfig', '# Sample file\n[wsl2]\nmemory=8GB\nkernelCommandLine=cgroup_no_v1=all\n');
 let agentsFile = file('C:\\Users\\sample\\AGENTS.md', '# How I work\n\n- Run the tests before you say you are done.\n');
+const model = scenario.get('model');
+const sampleModel: Connection = { address: 'https://gateway.example.com/v1', host: 'gateway.example.com', model: 'sample-model', size: 'full', hasKey: true };
+let connection: Connection | null = model === null ? null : sampleModel;
+let candidate = sampleModel;
+let cancelAsk: () => void = () => {};
+
+/** Answers like a model that is as good as matching words, plus one idea of its own. */
+function sampleAnswer(system: string, user: string): string {
+  const text = /<<<DESCRIPTION\n([^]*)\nDESCRIPTION>>>/.exec(user)![1]!;
+  const found = matchWords(text, catalogs.windows);
+  const items = found.items.map((i) => ({ id: i.id, want: i.want, quote: i.evidence?.text ?? '', reason: 'It fits the work you describe.' }));
+  if (items.length > 0) items.push({ id: 'act', want: true, quote: '', reason: 'Runs GitHub Actions on your own PC.' });
+  for (const [, id, word] of system.matchAll(/^(check-\d) .*"(\w+)"/gm)) items.push({ id: id!, want: true, quote: word!, reason: '' });
+  return JSON.stringify({ ...found, items });
+}
 const notHere = () => Promise.reject(new Error('This is not available in the browser preview.'));
 
 export const previewBackend: Backend = {
@@ -239,5 +256,33 @@ export const previewBackend: Backend = {
   saveAgentsFile: async (content) => {
     agentsFile = { ...agentsFile, content };
     return previewBackend.agents();
+  },
+
+  assistantStatus: async () => connection,
+  assistantFindLocal: async () => {
+    await wait(300);
+    return scenario.has('fresh') ? [] : [
+      { name: 'Ollama', address: 'http://localhost:11434/v1', models: scenario.has('two-local') ? ['sample-large'] : ['sample-large', 'sample-small'] },
+      ...(scenario.has('two-local') ? [{ name: 'LM Studio', address: 'http://localhost:1234/v1', models: ['sample-studio'] }] : []),
+    ];
+  },
+  assistantModels: async () => {
+    await wait(300);
+    return ['sample-large', 'sample-model', 'sample-small'];
+  },
+  assistantPrepare: async (_, address, key, name) => {
+    const { host } = new URL(address);
+    candidate = { address, host, model: name, size: 'full', hasKey: key !== '' || (connection?.hasKey === true && connection.host === host) };
+  },
+  assistantAsk: async (_, { system, user }) => {
+    const cancelled = new Promise<never>((_, reject) => (cancelAsk = () => reject(new Error('Cancelled.'))));
+    await Promise.race([wait(model === 'slow' ? 60_000 : 700), cancelled]);
+    if (model === 'fail') throw new Error('gateway.example.com cannot be reached.');
+    return { text: sampleAnswer(system, user), promptTokens: null };
+  },
+  assistantCancel: async () => cancelAsk(),
+  assistantSave: async (size) => (connection = { ...candidate, size }),
+  assistantForget: async () => {
+    connection = null;
   },
 };

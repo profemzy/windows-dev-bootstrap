@@ -1,9 +1,9 @@
-/** The request that the user copies into a chat assistant. It holds the catalog and the user's own words, and nothing about this PC. */
-import type { Catalog } from '../catalog';
+/** The request to a model, or to copy into a chat assistant. It holds the catalog and the user's own words, and nothing about this PC. */
+import type { Catalog, CatalogItem } from '../catalog';
 import { resolveSelection } from '../selection';
 import { DEFAULT_CONFIG } from '../config';
 import { applyProposal, TOPICS, type Proposal } from './proposal';
-import { MAX_DESCRIPTION } from './words';
+import { MAX_DESCRIPTION, matchWords } from './words';
 
 /** Raise this with every change to the wording, so that test results can be compared. */
 export const PROMPT_VERSION = 1;
@@ -32,10 +32,34 @@ export interface Change {
   request: string;
 }
 
-export function buildPrompt(description: string, catalog: Catalog, change?: Change): string {
+/** Some local models read too little at once for all descriptions. They get only the ids, by component. */
+export type PromptSize = 'full' | 'short';
+
+export interface PromptOptions {
+  change?: Change;
+  size?: PromptSize;
+}
+
+/** One text, for the clipboard. */
+export function buildPrompt(description: string, catalog: Catalog, options?: PromptOptions): string {
+  const { system, user } = buildMessages(description, catalog, options);
+  return `${system}\n\n${user}`;
+}
+
+/** The part that is always the same comes first, so that services can reuse it. */
+export function buildMessages(description: string, catalog: Catalog, { change, size = 'full' }: PromptOptions = {}): { system: string; user: string } {
   const roles = catalog.profiles.map((p) => `${p.id} | ${p.name}: ${p.description}`);
-  const tools = catalog.items.map((i) => `${i.id} | ${i.name}: ${i.description}`);
-  const parts = [RULES, `Roles\n${roles.join('\n')}`, `Tools and settings\n${tools.join('\n')}`];
+  const line = (i: CatalogItem) => `${i.id} | ${i.name}: ${i.description}`;
+  const parts: string[] = [];
+  let tools = catalog.items.map(line);
+  if (size === 'short') {
+    tools = catalog.components.flatMap((c) => {
+      const ids = catalog.items.filter((i) => i.component === c.id).map((i) => i.id);
+      return ids.length > 0 ? `${c.name}: ${ids.join(', ')}` : [];
+    });
+    const near = matchWords(change ? withChange(description, change.request) : description, catalog).items;
+    if (near.length > 0) parts.push(`Some of these tools\n${near.map((i) => line(catalog.item.get(i.id)!)).join('\n')}`);
+  }
   if (change) {
     const now = { ...DEFAULT_CONFIG, profile: change.current.role };
     const role = resolveSelection(catalog, now);
@@ -46,7 +70,25 @@ export function buildPrompt(description: string, catalog: Catalog, change?: Chan
     );
   }
   parts.push(`Description\n${START}\n${asData(change ? withChange(description, change.request) : description.slice(0, MAX_DESCRIPTION))}\n${END}`);
-  return parts.join('\n\n');
+  return { system: [RULES, `Roles\n${roles.join('\n')}`, `Tools and settings\n${tools.join('\n')}`].join('\n\n'), user: parts.join('\n\n') };
+}
+
+/**
+ * The format above as a JSON schema, for services that support one. It helps the model; `readProposal` does not rely
+ * on it. All fields are required and there are no length limits, because the strictest services ask for that.
+ */
+export function answerSchema(catalog: Catalog) {
+  const object = (properties: Record<string, unknown>) => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
+  const list = (items: unknown) => ({ type: 'array', items });
+  const text = { type: 'string' };
+  return object({
+    role: { type: 'string', enum: catalog.profiles.map((p) => p.id) },
+    items: list(object({ id: { type: 'string', enum: catalog.items.map((i) => i.id) }, want: { type: 'boolean' }, quote: text, reason: text })),
+    nodeVersion: { type: ['string', 'null'] },
+    pythonVersion: { type: ['string', 'null'] },
+    unclear: list({ type: 'string', enum: [...TOPICS] }),
+    missing: list(text),
+  });
 }
 
 /** Everything the user wrote. Quotes in an answer to a change can come from either part. */

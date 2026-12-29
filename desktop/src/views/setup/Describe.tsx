@@ -1,21 +1,33 @@
 import { useState } from 'react';
 import { useApp, useCatalog } from '../../app-state';
 import { Bar } from '../../components/ui';
+import { suggestWithModel } from '../../core/assistant/model';
 import { MAX_DESCRIPTION, matchWords, mentionsRole } from '../../core/assistant/words';
+import { ModelState, useModel } from '../useModel';
 import { ChatAssistant } from './ChatAssistant';
+import { SentPreview } from './SentPreview';
 
 /** Where the focus returns to when the suggestions are closed. */
 export const DESCRIPTION_ID = 'describe-your-work';
 
 /** Optional. Without it, the Role step works as it always did. */
 export function Describe() {
-  const { assistant, setAssistant } = useApp();
+  const { assistant, setAssistant, connection, go } = useApp();
   const { catalog } = useCatalog();
   const [nothing, setNothing] = useState(false);
+  const model = useModel();
   const { description } = assistant;
   const empty = description.trim() === '';
 
   const suggest = () => {
+    if (!connection) return byWords();
+    void model.run(async (ask) => {
+      const { proposal, dropped } = await suggestWithModel(ask, catalog, description, connection.size);
+      return () => setAssistant({ open: { suggested: proposal, current: proposal, changed: [], dropped } });
+    });
+  };
+  const byWords = () => {
+    model.clear();
     const proposal = matchWords(description, catalog);
     const useful = proposal.items.length > 0 || proposal.unclear.length > 0 || mentionsRole(description, catalog);
     setNothing(!useful);
@@ -36,7 +48,9 @@ export function Describe() {
           aria-describedby={`${DESCRIPTION_ID}-note`}
           placeholder="For example: I write Terraform for AWS. We use Podman, not Docker Desktop."
           value={description}
+          readOnly={model.busy}
           onChange={(e) => {
+            model.clear();
             setAssistant({ description: e.target.value });
             setNothing(false);
           }}
@@ -47,11 +61,29 @@ export function Describe() {
         </span>
       </div>
       <div className="row row--wrap">
-        <button type="button" className="btn" disabled={empty} onClick={suggest}>
+        <button type="button" className="btn" disabled={empty || model.busy} onClick={suggest}>
           Suggest a setup
         </button>
-        <span className="muted">Works offline. Your text stays on this PC.</span>
+        {connection ? (
+          <>
+            <span className="muted">
+              Sends this text and the list of tools to {connection.host}.
+            </span>
+            <button type="button" className="link" disabled={empty || model.busy} onClick={byWords}>
+              Match words offline instead
+            </button>
+          </>
+        ) : (
+          <>
+            <span className="muted">Works offline. Your text stays on this PC.</span>
+            <button type="button" className="link" onClick={() => go('settings')}>
+              Connect your own AI model
+            </button>
+          </>
+        )}
       </div>
+      {connection && !empty && <SentPreview text={description} />}
+      <ModelState model={model} onWords={byWords} />
       <div role="status">
         {nothing && (
           <Bar tone="info" title="No tool in the list matches these words">

@@ -123,6 +123,17 @@ Export a file from the app, or write one, and give it to your team. Every field 
 }
 ```
 
+## Your own AI model (optional)
+
+"Describe your work" suggests a setup from your own words.
+It works offline and without AI.
+For suggestions from a model, open **Settings > AI model** and enter the address, key and model name of any service with an OpenAI-compatible API, such as OpenAI, LiteLLM or Ollama.
+
+- WackOps includes no model and no key, and contacts nobody until you connect one.
+- It sends your text and the list of tools, and your current choices when you change something. **See what is sent** shows it.
+- The model can only pick from the list. It never writes anything that runs, and you check its suggestions before you install.
+- The key is kept in Windows Credential Manager, for that address only. Other programs that you run could read it there, so use a key with a spending limit.
+
 ## Where things go
 
 | What | Where |
@@ -148,7 +159,7 @@ WackOps has no account, no telemetry and no advertising, and it sends nothing ab
 It goes online to look up and download the tools you choose, from WinGet, GitHub, Ubuntu and the makers of the tools.
 These services see your IP address, as with any download.
 "Describe your work" runs on your PC.
-Its text leaves the PC only if you copy it into an AI chat yourself.
+Its text leaves the PC only if you copy it into an AI chat yourself, or connect your own AI model.
 The tools you install have their own privacy policies.
 
 ## Uninstall
