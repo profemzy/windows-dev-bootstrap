@@ -121,7 +121,7 @@ export function Home() {
                     <strong>{plural(installed.length, 'tool')} installed</strong>
                     <span className="muted">
                       {' '}
-                      of {tools.length} that setup knows
+                      of {tools.length} that setup knows{config.toolsIn === 'wsl' && ' with tools in Linux'}
                       {unknown.length > 0 && `, ${unknown.length} could not be checked`}
                     </span>
                   </p>

@@ -32,6 +32,8 @@ export interface Audit {
   elevatedAsOtherUser: boolean | null;
   powershellVersion: string | null;
   wingetVersion: string | null;
+  /** The program is there, whether or not it starts. */
+  wingetFound: boolean | null;
   developerMode: boolean | null;
   longPaths: boolean | null;
   sshAgentRunning: boolean | null;
@@ -75,6 +77,7 @@ export function readAudit(raw: unknown): Audit {
     elevatedAsOtherUser: flag(system.elevatedAsOtherUser),
     powershellVersion: text(system.powershellVersion),
     wingetVersion: text(system.wingetVersion),
+    wingetFound: flag(system.wingetFound),
     developerMode: flag(system.developerMode),
     longPaths: flag(system.longPaths),
     sshAgentRunning: flag(system.sshAgentRunning),
@@ -201,9 +204,10 @@ export function healthChecks(audit: Audit): Check[] {
       : {
           id: 'winget',
           label: 'WinGet',
-          value: 'Not detected',
+          ...(audit.wingetFound
+            ? { value: 'Did not start', hint: 'It is on this PC, but it gave no answer. That happens when a restricted program or terminal started this app. Open the app from the Start menu and check again.' }
+            : { value: 'Not detected', hint: 'Most tools are installed with it. If setup cannot find it, update "App Installer" in the Microsoft Store.' }),
           state: 'unknown',
-          hint: 'Most tools are installed with it. If setup cannot find it, update "App Installer" in the Microsoft Store.',
         },
     audit.rebootPending === null
       ? { id: 'reboot', label: 'Restart', value: 'Unknown', state: 'unknown' }

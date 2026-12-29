@@ -61,6 +61,10 @@ const TEXTS = [
 const NEVER_EMPTY = ['profile', 'devDrive', 'distroName', 'nodeVersion', 'pythonVersion'] as const;
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/;
+/** What lib/Linux.ps1 accepts, and mise and uv understand. The assistant follows the same rule. */
+export function isVersion(version: string, runtime: 'node' | 'python'): boolean {
+  return (runtime === 'node' ? /^(?:lts|latest|[1-9]\d{0,2}(?:\.\d{1,4}){0,2})$/ : /^3\.\d{1,2}(?:\.\d{1,2})?$/).test(version);
+}
 /** What Test-LinuxUserName in lib/Linux.ps1 accepts. */
 const LINUX_USER = /^(?!root$)[a-z_][a-z0-9_-]{0,31}$/;
 const FULL_PATH = /^(?:[A-Za-z]:[\\/]|\\\\|%[A-Za-z_][A-Za-z0-9_()]*%)/;
@@ -71,8 +75,11 @@ export type ConfigErrors = Partial<Record<keyof SetupConfig, string>>;
 export function validateOptions(config: SetupConfig): ConfigErrors {
   const errors: ConfigErrors = {};
   if (!/^(?:auto|none|[A-Za-z])$/.test(config.devDrive)) errors.devDrive = 'Use auto, none or one drive letter.';
-  for (const field of ['distroName', 'nodeVersion', 'pythonVersion'] as const) {
-    if (!NAME.test(config[field])) errors[field] = 'Use letters, digits, dots and dashes, without spaces.';
+  if (!NAME.test(config.distroName)) errors.distroName = 'Use letters, digits, dots and dashes, without spaces.';
+  if (!isVersion(config.nodeVersion, 'node')) errors.nodeVersion = 'Use lts, latest or a number, such as 22 or 22.11.0.';
+  // uv has no name for the newest Python. The installer for Linux has one.
+  if (!isVersion(config.pythonVersion, 'python') && !(config.toolsIn === 'wsl' && config.pythonVersion === 'latest')) {
+    errors.pythonVersion = 'Use a Python 3 version, such as 3.13 or 3.13.1.';
   }
   for (const field of ['projectsDir', 'bundlePath'] as const) {
     if (config[field] && !FULL_PATH.test(config[field])) errors[field] = 'Enter a full path, such as D:\\Projects.';

@@ -158,13 +158,13 @@ fn source(app: &AppHandle) -> Source {
     let found = engine_root(app).and_then(|root| Ok((root::read_catalog(&root)?, root)));
     match found {
         Ok((catalog, root)) => Source {
-            root: Some(root.display().to_string()),
+            root: Some(root::plain_path(&root).display().to_string()),
             custom,
             catalog: Some(catalog),
             error: None,
         },
         Err(error) => Source {
-            root: chosen.map(|p| p.display().to_string()),
+            root: chosen.map(|p| root::plain_path(&p).display().to_string()),
             custom,
             catalog: None,
             error: Some(error),
@@ -276,8 +276,7 @@ async fn open_run_file(state: State<'_, App>, file: RunFile) -> Result<()> {
         if !path.starts_with(files::data_dir()?.canonicalize().map_err(|_| gone)?) {
             return Err("The file is not in the WinDev Bootstrap folder.".into());
         }
-        let plain = path.display().to_string();
-        tauri_plugin_opener::open_path(plain.trim_start_matches(r"\\?\"), None::<&str>)
+        tauri_plugin_opener::open_path(root::plain_path(&path), None::<&str>)
             .map_err(|e| e.to_string())
     })
     .await

@@ -4,7 +4,7 @@
  * "Describe your work" in docs/ARCHITECTURE.md.
  */
 import { itemName, type Catalog, type CatalogItem } from '../catalog';
-import type { SetupConfig } from '../config';
+import { isVersion, type SetupConfig } from '../config';
 import { chooseProfile, resolveSelection, setItem } from '../selection';
 
 export const TOPICS = ['containers', 'cloud', 'editor'] as const;
@@ -194,8 +194,8 @@ export function versionIn(text: string, runtime: Runtime): string | null {
 function checkVersion(raw: unknown, text: string, runtime: Runtime): string | null {
   if (typeof raw !== 'string') return null;
   const version = raw.trim().toLowerCase().replace(/^v(?=\d)/, '');
-  const valid = runtime === 'node' ? /^(?:lts|[1-9]\d?(?:\.\d{1,3}){0,2})$/ : /^3\.\d{1,2}(?:\.\d{1,3})?$/;
-  return valid.test(version) && new RegExp(`(?<![\\w.])v?${version.replaceAll('.', '\\.')}(?!\\w|\\.\\d)`, 'i').test(text) ? version : null;
+  // "The latest" says too little about what someone wants, so it does not count as asking for a version.
+  return version !== 'latest' && isVersion(version, runtime) && new RegExp(`(?<![\\w.])v?${version.replaceAll('.', '\\.')}(?!\\w|\\.\\d)`, 'i').test(text) ? version : null;
 }
 
 /** Of an exclusive group only one can be selected. If the text wants several, the user decides, not the order. */
@@ -230,6 +230,34 @@ export function applyProposal(catalog: Catalog, config: SetupConfig, proposal: P
   } catch {
     return config;
   }
+}
+
+export interface Effect {
+  /** The role, when it is another one. */
+  role: string | null;
+  added: string[];
+  removed: string[];
+  /** The versions, when they are others. */
+  nodeVersion: string | null;
+  pythonVersion: string | null;
+}
+
+/**
+ * What a change does to the setup. A proposal also holds notes that change nothing, such as leaving out a tool that
+ * was not selected anyway.
+ */
+export function effectOf(catalog: Catalog, config: SetupConfig, before: Proposal, after: Proposal): Effect {
+  const [a, b] = [before, after].map((p) => applyProposal(catalog, config, p)) as [SetupConfig, SetupConfig];
+  const [had, has] = [resolveSelection(catalog, a), resolveSelection(catalog, b)];
+  const ids = catalog.items.map((i) => i.id);
+  return {
+    role: a.profile === b.profile ? null : b.profile,
+    added: ids.filter((id) => has.has(id) && !had.has(id)),
+    removed: ids.filter((id) => had.has(id) && !has.has(id)),
+    // A version matters only when its language is installed.
+    nodeVersion: has.has('node') && a.nodeVersion !== b.nodeVersion ? b.nodeVersion : null,
+    pythonVersion: has.has('python') && a.pythonVersion !== b.pythonVersion ? b.pythonVersion : null,
+  };
 }
 
 /** The proposal after a change: newer words win over older ones. */
