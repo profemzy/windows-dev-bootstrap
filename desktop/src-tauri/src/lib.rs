@@ -1,4 +1,4 @@
-//! The window around `windev_core`: every command the UI may call is in this file.
+//! The window around `wackops_core`: every command the UI may call is in this file.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -10,13 +10,13 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
-use windev_core::config::SetupConfig;
-use windev_core::elevate::{self, Resume};
-use windev_core::events::RunEvent;
-use windev_core::files::{self, UserFile};
-use windev_core::runner::{RunOptions, Runner};
-use windev_core::terminal::{self, Action};
-use windev_core::{agents, audit, docker, process, root, ssh, text, Result};
+use wackops_core::config::SetupConfig;
+use wackops_core::elevate::{self, Resume};
+use wackops_core::events::RunEvent;
+use wackops_core::files::{self, UserFile};
+use wackops_core::runner::{RunOptions, Runner};
+use wackops_core::terminal::{self, Action};
+use wackops_core::{agents, audit, docker, process, root, ssh, text, Result};
 
 /// Shared setups are small. Anything bigger is the wrong file.
 const MAX_SETUP_BYTES: u64 = 1024 * 1024;
@@ -274,7 +274,7 @@ async fn open_run_file(state: State<'_, App>, file: RunFile) -> Result<()> {
             .canonicalize()
             .map_err(|_| gone)?;
         if !path.starts_with(files::data_dir()?.canonicalize().map_err(|_| gone)?) {
-            return Err("The file is not in the WinDev Bootstrap folder.".into());
+            return Err("The file is not in the WackOps folder.".into());
         }
         tauri_plugin_opener::open_path(root::plain_path(&path), None::<&str>)
             .map_err(|e| e.to_string())
@@ -315,7 +315,7 @@ async fn export_setup(app: AppHandle, config: SetupConfig) -> Result<Option<Stri
             .dialog()
             .file()
             .set_title("Export this setup")
-            .set_file_name("windev-setup.json");
+            .set_file_name("wackops-setup.json");
         let Some(file) = dialog
             .add_filter("Setup file", &["json"])
             .blocking_save_file()
@@ -549,5 +549,5 @@ pub fn run() {
             save_agents_file,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running WinDev Bootstrap");
+        .expect("error while running WackOps");
 }

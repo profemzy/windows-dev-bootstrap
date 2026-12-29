@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "WinDev Bootstrap",
+  "productName": "WackOps",
   "version": "2.0.1",
   "identifier": "dev.profemzy.windevbootstrap",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "WinDev Bootstrap",
+        "title": "WackOps",
         "width": 1200,
         "height": 800,
         "minWidth": 760,
@@ -76,7 +76,14 @@
         "installerHooks": "windows/hooks.nsh"
       },
       "wix": {
-        "language": "en-US"
+        "language": "en-US",
+        "upgradeCode": "f37ee760-008d-5a30-a645-19a4d721f08a",
+        "fragmentPaths": [
+          "windows/old-name.wxs"
+        ],
+        "componentRefs": [
+          "OldShortcuts"
+        ]
       }
     }
   }

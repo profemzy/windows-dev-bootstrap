@@ -1,7 +1,14 @@
-# WinDev Bootstrap
+<img src="desktop/src-tauri/icons/128x128.png" width="72" height="72" alt="">
 
-Sets up a Windows PC for software development, DevOps and SRE work. Pick a role, adjust the list of tools,
-preview the changes, then install. There is a desktop app and a command line, and both run the same scripts.
+# WackOps
+
+**Your PC, ready for work.**
+
+WackOps sets up a Windows PC for software development, DevOps and SRE work.
+Pick a role, adjust the list of tools, preview the changes, then install.
+There is a desktop app and a command line, and both run the same scripts.
+
+Up to version 2.0 the app was called WinDev Bootstrap.
 
 - **Choose what you need.** About 175 tools and settings, selected by role, by group or one at a time.
 - **Safe to run again.** Anything already in place is left alone, and changed files are backed up first.
@@ -125,7 +132,8 @@ Export a file from the app, or write one, and give it to your team. Every field 
 | Your PowerShell additions | `~\.config\windev-bootstrap\profile.local.ps1` |
 | Your Git Bash additions | `~/.bashrc.d/*.bash` |
 
-The tool never writes to the last two, so put your own changes there.
+WackOps never writes to the last two, so put your own changes there.
+Some folders keep the app's first name, WinDev Bootstrap, so that an update loses nothing.
 
 ## Security
 
@@ -136,7 +144,7 @@ The tool never writes to the last two, so put your own changes there.
 
 ## Privacy
 
-WinDev Bootstrap has no account, no telemetry and no advertising, and it sends nothing about you to its authors.
+WackOps has no account, no telemetry and no advertising, and it sends nothing about you to its authors.
 It goes online to look up and download the tools you choose, from WinGet, GitHub, Ubuntu and the makers of the tools.
 These services see your IP address, as with any download.
 "Describe your work" runs on your PC.

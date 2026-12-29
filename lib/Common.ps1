@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Shared library for WinDev Bootstrap. Dot-source this file; it loads the rest of lib/.
+    Shared library for WackOps. Dot-source this file; it loads the rest of lib/.
 
 .DESCRIPTION
     Works in Windows PowerShell 5.1 and PowerShell 7. ASCII only. Each function carries its own help.

@@ -130,7 +130,7 @@ export function parseSetup(text: string, catalogs: Catalogs): ImportResult {
   const warnings: string[] = [];
 
   if (file.schemaVersion != null && file.schemaVersion !== 1) {
-    return { ok: false, errors: ['The file was made for another version of WinDev Bootstrap.'] };
+    return { ok: false, errors: ['The file was made for another version of WackOps.'] };
   }
   const draft: SetupConfig = { ...DEFAULT_CONFIG };
   for (const [key, value] of Object.entries(file)) {

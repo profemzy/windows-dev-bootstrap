@@ -12,7 +12,7 @@ import './styles/app.css';
 async function pickBackend(): Promise<Backend> {
   if (isTauri()) return tauriBackend;
   if (__PREVIEW__) return (await import('./services/preview')).previewBackend;
-  throw new Error('Open this page in the WinDev Bootstrap app.');
+  throw new Error('Open this page in the WackOps app.');
 }
 
 const root = createRoot(document.getElementById('root')!);
@@ -31,5 +31,5 @@ try {
     </AppProvider>,
   );
 } catch (e) {
-  render(<main className="page__scroll selectable">WinDev Bootstrap could not start. {errorText(e)}</main>);
+  render(<main className="page__scroll selectable">WackOps could not start. {errorText(e)}</main>);
 }

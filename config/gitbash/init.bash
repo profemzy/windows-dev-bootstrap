@@ -1,4 +1,4 @@
-# WinDev Bootstrap: Git Bash setup, loaded from ~/.bashrc.
+# WackOps: Git Bash setup, loaded from ~/.bashrc.
 #
 # This folder is replaced when the bootstrap updates it. Put your own settings in ~/.bashrc.d/*.bash:
 # they are loaded last, so they win, and they are never changed or removed.

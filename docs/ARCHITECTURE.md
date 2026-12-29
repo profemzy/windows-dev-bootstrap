@@ -1,6 +1,6 @@
 # Architecture and contracts
 
-WinDev Bootstrap sets up a fresh Windows PC for developers, DevOps engineers and SREs.
+WackOps sets up a fresh Windows PC for developers, DevOps engineers and SREs.
 It has three layers, joined by the contracts in this document:
 
 1. **Catalog** (`config/catalog.json`): the single source of truth for components, items and profiles.
@@ -21,6 +21,23 @@ It has three layers, joined by the contracts in this document:
   engine installs. No command, URL, package id, path or script from a model is run, or offered for copying. Its answer
   can only change the draft selection, which the user reviews before pressing Install.
 - **A dry run changes nothing** and exits 0 on a healthy machine.
+
+## The old name
+
+The app was called WinDev Bootstrap up to 2.0.x.
+Names that people see are WackOps.
+Names that hold a user's data, or that an earlier version left on a PC, never change:
+
+- the identifier `dev.profemzy.windevbootstrap`, which names the folders with settings
+- `%LOCALAPPDATA%\WinDevBootstrap` and `%LOCALAPPDATA%\Programs\WinDevBootstrap\bin`
+- `~\.config\windev-bootstrap` and the `windows-dev-bootstrap` markers in profiles
+- `WINDEV_*` variables, the run lock, and `/var/lib/windev-bootstrap*` in Linux
+- the MSI upgrade code in `tauri.conf.json`
+
+The `.exe` installer removes the old app itself (`windows/hooks.nsh`).
+The `.msi` does it through the upgrade code, and `windows/old-name.wxs` removes the old shortcuts.
+`tools/Test-Upgrade.ps1` checks both in CI against the published 2.0.0.
+An `.msi` does not notice an installation made by the `.exe`.
 
 ## Catalog schema (`config/catalog.json`)
 

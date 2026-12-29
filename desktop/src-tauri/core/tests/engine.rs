@@ -5,13 +5,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use windev_core::config::SetupConfig;
-use windev_core::events::RunEvent;
-use windev_core::root;
-use windev_core::runner::{Mode, RunOptions, Runner};
+use wackops_core::config::SetupConfig;
+use wackops_core::events::RunEvent;
+use wackops_core::root;
+use wackops_core::runner::{Mode, RunOptions, Runner};
 
 fn repository() -> Option<PathBuf> {
-    let available = cfg!(windows) || windev_core::env::find_program("pwsh").is_some();
+    let available = cfg!(windows) || wackops_core::env::find_program("pwsh").is_some();
     available.then(|| {
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../..")

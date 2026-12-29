@@ -47,8 +47,8 @@ export function App() {
       )}
       <nav className="nav" aria-label="Main">
         <div className="nav__brand">
-          <img src="/app-icon.png" alt="" />
-          WinDev Bootstrap
+          <img src="/app-icon.svg" alt="" />
+          WackOps
         </div>
         {NAV.map(({ route: target, label, icon: Icon }) => (
           <button

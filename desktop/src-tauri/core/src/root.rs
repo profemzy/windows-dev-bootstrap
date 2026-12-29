@@ -28,8 +28,7 @@ pub fn resolve(chosen: Option<&Path>, candidates: &[PathBuf]) -> crate::Result<P
         .find(|p| is_root(p))
         .cloned()
         .ok_or_else(|| {
-            "The setup scripts are missing from this installation. Reinstall WinDev Bootstrap."
-                .to_string()
+            "The setup scripts are missing from this installation. Reinstall WackOps.".to_string()
         })
 }
 

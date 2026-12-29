@@ -121,12 +121,13 @@ Kiro and Crush. An agent counts as installed if its command or settings folder e
 
 ### Remove the app
 
-Close WinDev Bootstrap, open **Settings > Apps > Installed apps**, find it and choose **Uninstall**.
+Close WackOps, open **Settings > Apps > Installed apps**, find it and choose **Uninstall**.
 This removes the app only.
 The tools and settings that it installed stay.
 
 Reports, logs and copies of changed files stay in `%LOCALAPPDATA%\WinDevBootstrap`.
-Delete that folder when you no longer need the copies.
+The folder keeps the app's first name.
+Delete it when you no longer need the copies.
 
 If you used the command line only, delete the folder that you downloaded.
 

@@ -210,7 +210,7 @@ function Invoke-BootstrapRun {
             })
         $label = $Context.Mode
         if ($Context.DryRun) { $label += ', dry run' }
-        Write-LogInfo "WinDev Bootstrap ($label): $($planned.Count) items in $($stepIds.Count) steps"
+        Write-LogInfo "WackOps ($label): $($planned.Count) items in $($stepIds.Count) steps"
         Write-LogInfo "Projects: $($Context.ProjectsDir)   Tools: $($Context.ToolsBin)   Architecture: $($Context.Architecture)"
         if (-not $Context.IsAdmin -and @($Selection.Items | Where-Object { $_.requiresAdmin -and $windowsIds -contains $_.id }).Count -gt 0) {
             Write-LogWarn 'Not running as administrator. Items that need it will be reported and left alone.'
