@@ -6,7 +6,7 @@
   "type": "module",
   "description": "WinDev Bootstrap desktop app: set up a Windows PC for development, DevOps and SRE work",
   "scripts": {
-    "stage:bootstrap": "node scripts/stage-bootstrap.mjs",
+    "stage:bootstrap": "node scripts/stage-bootstrap.mjs && node scripts/third-party-notices.mjs",
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

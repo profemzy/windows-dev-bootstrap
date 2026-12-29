@@ -63,7 +63,9 @@
       "icons/icon.ico",
       "icons/icon.png"
     ],
+    "copyright": "Copyright (c) 2026 Femi Oladele",
     "resources": [
+      "resources/THIRD-PARTY-NOTICES.txt",
       "resources/bootstrap/**/*"
     ],
     "windows": {
