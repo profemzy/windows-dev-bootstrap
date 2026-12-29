@@ -280,9 +280,15 @@ function Resolve-Config {
     }
     if ($config['devDrive'] -in @('auto', 'none')) { $config['devDrive'] = $config['devDrive'].ToLowerInvariant() }
     else { $config['devDrive'] = ConvertTo-DriveLetter -Drive $config['devDrive'] }
-    foreach ($name in @('distroName', 'nodeVersion', 'pythonVersion')) {
-        # These end up as program arguments.
-        if ($config[$name] -notmatch '^[A-Za-z0-9][A-Za-z0-9._+-]*$') { throw "Setting '$name' is not valid: '$($config[$name])'." }
+    # These three end up as program arguments.
+    if ($config['distroName'] -notmatch '\A[A-Za-z0-9][A-Za-z0-9._+-]*\z') { throw "Setting 'distroName' is not valid: '$($config['distroName'])'." }
+    # The app has the same rules, in isVersion and validateOptions of desktop/src/core/config.ts.
+    if ($config['nodeVersion'] -cnotmatch '\A(lts|latest|[1-9][0-9]{0,2}(\.[0-9]{1,4}){0,2})\z') {
+        throw "Setting 'nodeVersion' is not valid: '$($config['nodeVersion'])'. Use lts, latest or a number, such as 22 or 22.11.0."
+    }
+    # uv has no name for the newest Python. The installer for Linux has one.
+    if ($config['pythonVersion'] -cnotmatch '\A3\.[0-9]{1,2}(\.[0-9]{1,2})?\z' -and -not ($config['toolsIn'] -eq 'wsl' -and $config['pythonVersion'] -ceq 'latest')) {
+        throw "Setting 'pythonVersion' is not valid: '$($config['pythonVersion'])'. Use a Python 3 version, such as 3.13 or 3.13.1."
     }
     if ($config['bundlePath']) { $config['bundlePath'] = ConvertTo-FullPath -Path $config['bundlePath'] }
     if ($config['projectsDir']) {

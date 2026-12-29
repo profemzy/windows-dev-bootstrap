@@ -105,6 +105,27 @@ Describe 'Resolve-Config' {
         { Resolve-Config -ConfigFile $file } | Should -Throw
     }
 
+    # The same cases as in desktop/src/core/config.test.ts.
+    It 'accepts Node.js <_>' -ForEach 'lts', 'latest', '22', '22.11', '22.11.0' {
+        (Resolve-Config -Explicit @{ nodeVersion = $_ }).nodeVersion | Should -BeExactly $_
+    }
+
+    It 'refuses Node.js "<_>" before anything runs' -ForEach 'banana', 'v22', '22.', '0', '01', '22.1.2.3', 'not valid!' {
+        { Resolve-Config -Explicit @{ nodeVersion = $_ } } | Should -Throw "Setting 'nodeVersion' is not valid*"
+    }
+
+    It 'accepts Python <_>' -ForEach '3.13', '3.9', '3.13.1' {
+        (Resolve-Config -Explicit @{ pythonVersion = $_ }).pythonVersion | Should -BeExactly $_
+    }
+
+    It 'refuses Python "<_>" before anything runs' -ForEach 'banana', '3', '2.7', '3.13t', '3.x', 'latest' {
+        { Resolve-Config -Explicit @{ pythonVersion = $_ } } | Should -Throw "Setting 'pythonVersion' is not valid*"
+    }
+
+    It 'knows the latest Python only in Linux' {
+        (Resolve-Config -Explicit @{ pythonVersion = 'latest'; toolsIn = 'wsl' }).pythonVersion | Should -BeExactly 'latest'
+    }
+
     It 'reads toolsIn and linuxUser, with Windows as the default' {
         (Resolve-Config).toolsIn | Should -BeExactly 'windows'
         Write-TestFile $file '{"toolsIn":"WSL","linuxUser":"sam_1-x"}'

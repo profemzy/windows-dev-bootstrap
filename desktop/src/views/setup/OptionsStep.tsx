@@ -96,7 +96,7 @@ export function OptionsStep() {
             </Field>
           )}
           {selection.has('python') && (
-            <Field label="Python" error={errors.pythonVersion} hint="For example 3.13.">
+            <Field label="Python" error={errors.pythonVersion} hint={config.toolsIn === 'wsl' ? 'For example 3.13 or latest.' : 'For example 3.13.'}>
               <input {...text('pythonVersion')} />
             </Field>
           )}
