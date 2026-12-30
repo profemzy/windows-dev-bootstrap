@@ -10,6 +10,10 @@ There is a desktop app and a command line, and both run the same scripts.
 
 Up to version 2.0 the app was called WinDev Bootstrap.
 
+[![WackOps desktop app on the Tools step, with Linux WSL selected, a category list on the left, and DevOps tools showing Installed badges on the right](docs/images/wackops-tools.png)](docs/images/wackops-tools.png)
+
+*The desktop app's Tools step: choose where command-line tools run, pick individual tools by category, and see what is already installed.*
+
 - **Choose what you need.** About 175 tools and settings, selected by role, by group or one at a time.
 - **Safe to run again.** Anything already in place is left alone, and changed files are backed up first.
 - **Clear results.** Every item is checked after installing and reported as installed, failed or needing admin rights.
